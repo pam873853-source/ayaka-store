@@ -244,8 +244,15 @@ function accountsModal(p, k, onChange) {
       const { data: d } = await get(`/api/admin/stock/${k.id}/accounts`);
       const extra = d.stock - d.available;
       box.innerHTML = `<div class="row" style="gap:1rem;flex-wrap:wrap;margin-bottom:.6rem"><span><strong>${num(d.available)}</strong> tersedia</span><span><strong>${num(d.sold)}</strong> terjual</span><span class="faint">stok paket: ${num(d.stock)}</span></div>
-        ${extra > 0 ? `<p class="hint" style="margin:0 0 .6rem">${num(extra)} stok angka tidak punya data akun — pembelian dari stok itu tetap PENDING dan dikirim manual.</p>` : ""}
+        ${extra > 0 ? `<div class="notice" style="margin:0 0 .6rem;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><span style="flex:1 1 220px">${num(extra)} stok lama tidak punya data akun (pembelian dari stok itu PENDING &amp; dikirim manual).</span><button class="btn btn-sm btn-danger" data-acc-sync>${icon("trash")} Hapus ${num(extra)} stok tanpa akun</button></div>` : ""}
         ${d.items.length ? `<div class="stack-sm">${d.items.map(row).join("")}</div>` : '<p class="faint">Belum ada akun di stok paket ini.</p>'}`;
+      box.querySelector("[data-acc-sync]")?.addEventListener("click", async (ev) => {
+        const b = ev.currentTarget;
+        if (!(await confirmDialog(`Hapus ${extra} stok tanpa akun?`, `Stok paket ini akan menjadi ${d.available}, sama dengan jumlah akun yang tersedia.`, "Hapus", true))) return;
+        setLoading(b, true);
+        try { const { data: r } = await post(`/api/admin/stock/${k.id}/accounts/sync`, {}); toast("Stok disamakan", `${p.name} · ${k.name}: stok sekarang ${num(r.stock)}`, "success"); await loadList(); onChange?.(); }
+        catch (e) { setLoading(b, false); toastError(e); }
+      });
       box.querySelectorAll("[data-acc-del]").forEach((b) => b.addEventListener("click", async () => {
         if (!(await confirmDialog("Hapus akun dari stok?", "Akun ini tidak akan dikirim ke pembeli dan stok berkurang 1.", "Hapus", true))) return;
         setLoading(b, true);

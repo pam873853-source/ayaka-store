@@ -272,6 +272,24 @@ def add_stock_accounts(pkg_id: uuid.UUID, body: StockAccountsIn, request: Reques
     return ok({"package_id": str(pkg.id), "added": added, "stock": after})
 
 
+@router.post("/stock/{pkg_id}/accounts/sync")
+def sync_stock_accounts(pkg_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+                        cu: CurrentUser = Depends(admin_perm("stock.manage"))):
+    """Samakan stok paket dengan jumlah akun yang tersedia (hapus stok angka lama yang tidak punya data akun)."""
+    ensure_stock_accounts_table()
+    pkg = _package(db, pkg_id)
+    try:
+        avail = db.scalar(select(func.count()).select_from(StockAccount)
+                          .where(StockAccount.package_id == pkg.id, StockAccount.status == "AVAILABLE")) or 0
+        after = change_stock(db, pkg, 0, "ADJUST", f"Samakan stok dengan {avail} akun tersedia", admin_id=cu.id, set_to=avail)
+        audit(db, cu.id, "stock.accounts_sync", "package", pkg.id, {"after": after}, client_ip(request))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return ok({"package_id": str(pkg.id), "stock": after})
+
+
 @router.delete("/stock/accounts/{acc_id}")
 def delete_stock_account(acc_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
                          cu: CurrentUser = Depends(admin_perm("stock.manage"))):
