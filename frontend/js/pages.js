@@ -397,8 +397,12 @@ export async function initDocs() {
   // Tombol salin diletakkan di pembungkus (bukan di dalam <pre>) agar tetap diam saat kode digeser horizontal
   $$("pre").forEach((pre) => {
     const wrap = document.createElement("div"); wrap.className = "code-wrap";
+    // gaya inline: tetap benar walau style.css lama masih tersimpan di cache browser
+    wrap.style.cssText = "position:relative;min-width:0;max-width:100%;overflow:hidden;border-radius:var(--r-sm)";
+    pre.style.maxWidth = "100%"; pre.style.overflowX = "auto"; pre.style.paddingRight = "3.2rem";
     pre.parentNode.insertBefore(wrap, pre); wrap.appendChild(pre);
     const b = document.createElement("button"); b.className = "btn btn-sm btn-ghost code-copy"; b.type = "button";
+    b.style.cssText = "position:absolute;top:.4rem;right:.4rem;z-index:2;background:var(--bg);border:1px solid var(--border)";
     b.innerHTML = icon("copy"); b.setAttribute("aria-label", "Salin kode"); b.title = "Salin kode";
     b.addEventListener("click", () => copyText(pre.innerText.trim())); wrap.appendChild(b);
   });

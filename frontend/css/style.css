@@ -738,3 +738,4 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .code-wrap > pre { padding-right: 3.2rem; }
 .code-copy { position: absolute; top: .4rem; right: .4rem; z-index: 2; background: var(--bg); border: 1px solid var(--border); }
 .code-copy:hover { background: var(--card); }
+.docs .stack > *, .docs .card > * { min-width: 0; max-width: 100%; }
