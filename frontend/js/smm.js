@@ -1,6 +1,6 @@
 // Halaman SMM Panel: semua layanan IndoSMM (real-time dari backend), saldo & total belanja live, pemesanan.
 import { get, post } from "./api.js";
-import { currentSession } from "./auth.js";
+import { currentSession, isAdmin } from "./auth.js";
 import { $, $$, ago, badge, dt, emptyState, esc, icon, modal, num, refreshBalance, rupiah, setLoading, showFieldErrors, toast, toastError } from "./app.js";
 
 const PER_PAGE = 50;
@@ -16,6 +16,13 @@ export async function initSmm() {
   root.innerHTML = `
     <div class="page-head reveal"><div><h2>SMM Panel</h2><p>Semua layanan media sosial dari IndoSMM, disinkronkan otomatis secara berkala.</p></div>
       <div class="row wrap"><span class="hint" data-sync-info></span></div></div>
+    ${s && isAdmin() ? `<section class="card stack reveal smm-provider" aria-label="Akun IndoSMM">
+      <div class="row-between wrap"><h3 class="h3">${icon("server")} Akun IndoSMM</h3><span class="faint live-dot" data-pv-at>Menghubungkan ke IndoSMM…</span></div>
+      <div class="smm-stats">
+        <div class="card-sub stat"><span class="hint">Saldo IndoSMM</span><strong class="stat-value" data-pv-balance>—</strong><span class="faint">Langsung dari API IndoSMM</span></div>
+        <div class="card-sub stat"><span class="hint">Total belanja di IndoSMM</span><strong class="stat-value" data-pv-spent>—</strong><span class="faint" data-pv-orders>Biaya yang ditagih IndoSMM</span></div>
+        <div class="card-sub stat"><span class="hint">Pesanan aktif di IndoSMM</span><strong class="stat-value" data-pv-active>—</strong><span class="faint">Pending / In progress</span></div>
+      </div></section>` : ""}
     ${s ? `<div class="grid-stats smm-stats reveal">
       <div class="card stat"><span class="hint">Saldo akun</span><strong class="stat-value" data-live-balance>—</strong><span class="faint live-dot" data-live-at>Memuat…</span></div>
       <div class="card stat"><span class="hint">Total belanja</span><strong class="stat-value" data-live-spent>—</strong><span class="faint">Pesanan berstatus sukses</span></div>
@@ -50,6 +57,7 @@ export async function initSmm() {
     loadServices();
   }
   if (s) { startSummary(); loadOrders(); bindOrders(); }
+  if (s && isAdmin()) startProviderSummary();
 }
 
 function syncInfo(st) {
@@ -197,4 +205,30 @@ function bindOrders() {
     try { const { data } = await post("/api/smm/orders/refresh"); toast("Status diperbarui", `${num(data.checked)} pesanan dicek ke IndoSMM.`); tickSummary(); loadOrders(); }
     catch (err) { toastError(err); } finally { setLoading(b, false); }
   });
+}
+
+/* ------------------------------------------------------------------ akun IndoSMM real-time (admin) */
+function money(v, cur) {
+  if (v === null || v === undefined) return "—";
+  if (!cur || cur === "IDR") return rupiah(v);
+  return `${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${esc(cur)}`;
+}
+async function tickProvider() {
+  if (document.hidden) return;
+  const set = (sel, v) => { const el = $(sel); if (!el || el.textContent === v) return; el.textContent = v; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); };
+  try {
+    const { data } = await get("/api/smm/provider-summary");
+    const at = $("[data-pv-at]");
+    if (!data.configured) { if (at) at.textContent = "INDOSMM_API_KEY belum diisi"; return; }
+    const cur = data.balance?.currency || data.currency;
+    set("[data-pv-balance]", data.balance ? money(data.balance.amount, cur) : "Gagal");
+    set("[data-pv-spent]", money(data.total_spent, cur)); set("[data-pv-active]", num(data.active_orders));
+    const o = $("[data-pv-orders]"); if (o) o.textContent = `${num(data.total_orders)} pesanan dikirim ke IndoSMM`;
+    if (at) at.textContent = data.balance_error ? data.balance_error : "Real-time · " + new Date().toLocaleTimeString("id-ID");
+  } catch (e) { const at = $("[data-pv-at]"); if (at) at.textContent = e.message || "Gagal memuat"; }
+}
+function startProviderSummary() {
+  tickProvider();
+  setInterval(tickProvider, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tickProvider(); });
 }

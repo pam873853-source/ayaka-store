@@ -21,7 +21,7 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import bindparam, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -454,3 +454,56 @@ def user_summary(db: Session, user_id: uuid.UUID) -> dict:
     return {"balance": float(row["balance"]), "total_spent": float(row["spent"]),
             "net_spent": float(row["net_spent"]), "total_orders": row["orders"], "active_orders": row["active"],
             "server_time": _now()}
+
+
+# ------------------------------------------------------------------ ringkasan akun IndoSMM (khusus admin)
+_BAL_CACHE: dict[str, Any] = {"at": None, "data": None}
+_ACTIVE_PROVIDER = ("submitted", "pending", "in progress", "processing", "")
+_LAST_REFRESH: dict[str, Any] = {"at": None}
+
+
+def provider_balance(max_age: float = 8.0) -> dict:
+    """Saldo akun IndoSMM via action=balance. Cache singkat agar polling tidak membebani API provider."""
+    now = _now()
+    if _BAL_CACHE["at"] and (now - _BAL_CACHE["at"]).total_seconds() < max_age:
+        return _BAL_CACHE["data"]
+    b = IndoSmmClient().balance()
+    data = {"amount": float(_to_dec(b.get("balance"))), "currency": (b.get("currency") or "IDR").upper()}
+    _BAL_CACHE.update(at=now, data=data)
+    return data
+
+
+def provider_summary(db: Session) -> dict:
+    """Saldo, total belanja, dan pesanan aktif akun IndoSMM.
+
+    - Saldo: langsung dari IndoSMM (action=balance).
+    - Pesanan aktif & total belanja: dari pesanan yang dikirim toko ke IndoSMM, statusnya diperbarui dari
+      IndoSMM (action=status) maksimal tiap 20 detik. Total belanja = jumlah `charge` yang dilaporkan IndoSMM.
+    """
+    out: dict[str, Any] = {"configured": configured(), "balance": None, "balance_error": None, "server_time": _now()}
+    if not configured():
+        return out
+    try:
+        out["balance"] = provider_balance()
+    except IndoSmmError as exc:
+        out["balance_error"] = str(exc)
+    now = _now()
+    if not _LAST_REFRESH["at"] or (now - _LAST_REFRESH["at"]).total_seconds() >= 20:
+        _LAST_REFRESH["at"] = now
+        rows = list(db.scalars(select(Order).join(ProviderOrder, ProviderOrder.order_id == Order.id)
+                               .where(Order.status.in_(("PENDING", "PROCESSING")),
+                                      ProviderOrder.external_order_id.is_not(None)).limit(300)))
+        try:
+            refresh_orders(db, rows)
+        except Exception as exc:  # jangan gagalkan ringkasan karena cek status
+            log.warning("Refresh status IndoSMM gagal: %s", exc)
+            db.rollback()
+    row = db.execute(text("""
+        SELECT coalesce(sum(po.charge) FILTER (WHERE lower(po.status) NOT IN ('canceled','cancelled','refunded')), 0) AS spent,
+               count(*) FILTER (WHERE lower(coalesce(po.status,'')) IN :act) AS active,
+               count(*) AS total
+        FROM provider_orders po WHERE po.external_order_id IS NOT NULL""").bindparams(
+        bindparam("act", expanding=True)), {"act": list(_ACTIVE_PROVIDER)}).mappings().one()
+    out.update(total_spent=float(row["spent"]), active_orders=int(row["active"]), total_orders=int(row["total"]),
+               currency=(out["balance"] or {}).get("currency", "IDR"))
+    return out

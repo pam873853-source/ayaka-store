@@ -4,7 +4,7 @@ import { POLL_STATS_MS } from "./config.js";
 import { API_BASE } from "./config.js";
 import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
-import { $, $$, SOCIAL_LOGOS, fillMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
+import { $, $$, SOCIAL_LOGOS, fillMarquee, fillGameMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
          toast, toastError } from "./app.js";
 
@@ -118,7 +118,17 @@ export async function initLogin() {
 export async function initDashboard() {
   const s = currentSession();
   main().innerHTML = pageHead(`Halo, ${s.user.full_name || s.user.username}`, "Ringkasan akun dan aktivitas transaksi Anda.", `<a class="btn btn-primary" href="products.html">${icon("cart")} Belanja</a>`) +
-    `<div class="grid-kpi reveal" id="kpis">${Array.from({ length: 6 }, () => '<div class="skeleton" style="height:96px;border-radius:14px"></div>').join("")}</div>
+    `<section class="card game-promo reveal" aria-label="Top up game populer">
+       <div class="game-promo-text">
+         <span class="hero-pill"><b>Top Up</b> Proses otomatis 24 jam</span>
+         <h3 class="h3">Top up game favorit Anda dalam hitungan detik</h3>
+         <p class="muted">Isi Diamond Mobile Legends dan Free Fire, Genesis Crystal Genshin Impact, Token Honor of Kings, serta CP Call of Duty Mobile dengan harga bersaing. Cukup masukkan ID game, pilih nominal, lalu bayar memakai saldo akun. Pesanan diproses otomatis dan statusnya bisa dipantau langsung dari menu Transaksi.</p>
+         <ul class="game-promo-points"><li>${icon("checkCircle")} Proses instan dan otomatis</li><li>${icon("checkCircle")} Harga transparan tanpa biaya tersembunyi</li><li>${icon("checkCircle")} Riwayat transaksi lengkap dan real-time</li></ul>
+         <div class="row wrap"><a class="btn btn-primary btn-sm" href="products.html?category=game-topup">${icon("game")} Top up sekarang</a><a class="btn btn-sm" href="products.html?category=app-premium">${icon("app")} App premium</a></div>
+       </div>
+       <div class="marquee game-marquee" aria-label="Game yang tersedia"><div class="marquee-track" id="game-marquee"></div></div>
+     </section>
+     <div class="grid-kpi reveal" id="kpis">${Array.from({ length: 6 }, () => '<div class="skeleton" style="height:96px;border-radius:14px"></div>').join("")}</div>
      <div class="grid grid-2"><section class="card stack reveal"><div class="row-between"><h3 class="h3">Transaksi terbaru</h3><a class="btn btn-ghost btn-sm" href="transactions.html">Semua ${icon("arrowRight")}</a></div><div id="recent"></div></section>
      <section class="card stack reveal"><h3 class="h3">Status akun</h3><dl class="kv" id="account"></dl><div class="divider"></div><div class="row wrap"><a class="btn btn-sm" href="profile.html">${icon("user")} Profil</a><a class="btn btn-sm" href="settings.html">${icon("key")} API Key</a><a class="btn btn-sm" href="topup.html">${icon("wallet")} Top Up</a></div></section></div>`;
   const load = async () => {
@@ -130,6 +140,7 @@ export async function initDashboard() {
     $("#recent").innerHTML = data.recent_orders.length ? `<div class="stack-sm">${data.recent_orders.map((o) => `<a class="row-between notif-item" href="transactions.html?order=${esc(o.id)}"><span class="row">${logo(o.product, "sm")}<span class="stack-sm" style="gap:0"><strong>${esc(o.product.name)}</strong><small class="faint">${esc(o.order_number)} · ${ago(o.created_at)}</small></span></span><span class="stack-sm" style="gap:.2rem;justify-items:end">${badge(o.status)}<small class="mono">${rupiah(o.total_amount)}</small></span></a>`).join("")}</div>` : emptyState("Belum ada transaksi", "Pesanan Anda akan muncul di sini.", "receipt");
     $("#account").innerHTML = `<dt>Status</dt><dd>${badge(data.account.status === "AKTIF" ? "SUCCESS" : "FAILED").replace(/SUCCESS|FAILED/, data.account.status)}</dd><dt>Username</dt><dd>@${esc(s.user.username)}</dd><dt>Email</dt><dd>${esc(s.user.email)}</dd><dt>Bergabung</dt><dd>${dt(data.account.member_since, false)}</dd><dt>Notifikasi belum dibaca</dt><dd>${num(data.unread_notifications)}</dd>`;
   };
+  fillGameMarquee($("#game-marquee"));
   try { await load(); } catch (e) { toastError(e); }
   observeReveal();
   setInterval(() => { if (!document.hidden) load().catch(() => {}); }, POLL_STATS_MS);

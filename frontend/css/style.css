@@ -34,7 +34,7 @@ body {
   margin: 0; font-family: var(--font); background: var(--bg); color: var(--text);
   font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; min-height: 100dvh;
   transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
-  animation: page-in var(--t-slow) var(--ease) backwards;
+  animation: page-in 160ms var(--ease) backwards;
 }
 body.leaving { opacity: 0; transform: translateY(4px); transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -197,12 +197,13 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(6px) scale(.98); } }
 
-.modal-backdrop { position: fixed; inset: 0; z-index: 90; background: var(--overlay); backdrop-filter: blur(4px); display: grid; place-items: end center; padding: 0; opacity: 0; transition: opacity var(--t) var(--ease); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 90; background: var(--overlay); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 1rem; opacity: 0; transition: opacity 240ms var(--ease); }
 .modal-backdrop.open { opacity: 1; }
-.modal { width: 100%; max-width: 560px; max-height: 92dvh; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: 18px 18px 0 0; padding: 1.4rem; transform: translateY(24px); transition: transform var(--t) var(--ease); }
-.modal-backdrop.open .modal { transform: none; }
+.modal { width: 100%; max-width: 560px; max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 1.4rem; box-shadow: 0 30px 80px rgba(0,0,0,.4);
+  opacity: 0; transform: translateY(10px) scale(.94); will-change: transform, opacity; transition: transform 420ms cubic-bezier(.22,1.2,.36,1), opacity 260ms var(--ease); }
+.modal-backdrop.open .modal { transform: none; opacity: 1; }
 .modal.wide { max-width: 760px; }
-@media (min-width: 640px) { .modal-backdrop { place-items: center; padding: 1.5rem; } .modal { border-radius: 18px; transform: translateY(12px) scale(.98); } }
+@media (min-width: 640px) { .modal-backdrop { padding: 1.5rem; } }
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .modal-foot { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.25rem; flex-wrap: wrap; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem; font-size: .9rem; }
@@ -212,10 +213,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .notice svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
 
 /* ---------------------------------------------------------------- scroll reveal */
-.reveal { opacity: 0; transform: translateY(18px); transition: opacity 600ms var(--ease), transform 600ms var(--ease); will-change: opacity, transform; }
+.reveal { opacity: 0; transform: translateY(10px); transition: opacity 300ms var(--ease), transform 300ms var(--ease); will-change: opacity, transform; }
 .reveal[data-dir="down"] { transform: translateY(-18px); }
 .reveal.in { opacity: 1; transform: none; }
-.reveal-stagger > * { transition-delay: calc(var(--i, 0) * 60ms); }
+.reveal-stagger > * { transition-delay: calc(var(--i, 0) * 35ms); }
 
 /* =====================================================================
    LANDING
@@ -444,23 +445,25 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .hv-foot { font-size: .75rem !important; margin-top: 1rem !important; }
 .ts-box { display: flex; justify-content: center; min-height: 65px; margin: .4rem 0 .2rem; }
 
-/* ---------------------------------------------------------------- Pop-up saluran WhatsApp */
-.wa-pop { position: fixed; inset: 0; z-index: 150; display: grid; place-items: end center; padding: 0;
+/* ---------------------------------------------------------------- Pop-up saluran WhatsApp (jendela melayang) */
+.wa-pop { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
   background: rgba(0,0,0,0); backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px);
-  transition: background-color 480ms cubic-bezier(.16,1,.3,1), backdrop-filter 480ms cubic-bezier(.16,1,.3,1), -webkit-backdrop-filter 480ms cubic-bezier(.16,1,.3,1); }
+  transition: background-color 380ms cubic-bezier(.16,1,.3,1), backdrop-filter 380ms cubic-bezier(.16,1,.3,1), -webkit-backdrop-filter 380ms cubic-bezier(.16,1,.3,1); }
 .wa-pop.open { background: var(--overlay, rgba(0,0,0,.55)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.wa-pop.closing { transition-duration: 320ms; }
-.wa-card { position: relative; width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border); border-radius: 22px 22px 0 0;
-  padding: 2rem 1.5rem calc(1.4rem + env(safe-area-inset-bottom)); text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.35);
-  opacity: 0; transform: translateY(40px); will-change: transform, opacity;
-  transition: opacity 420ms cubic-bezier(.16,1,.3,1), transform 560ms cubic-bezier(.16,1,.3,1); }
-.wa-pop.open .wa-card { opacity: 1; transform: none; }
-.wa-pop.closing .wa-card { opacity: 0; transform: translateY(24px); transition-duration: 300ms; transition-timing-function: cubic-bezier(.4,0,1,1); }
-@media (min-width: 640px) {
-  .wa-pop { place-items: center; padding: 1.5rem; }
-  .wa-card { border-radius: 22px; padding-bottom: 1.4rem; transform: translateY(18px) scale(.94); }
-  .wa-pop.closing .wa-card { transform: translateY(8px) scale(.97); }
-}
+.wa-pop.closing { transition-duration: 260ms; }
+.wa-card { position: relative; width: min(100%, 400px); max-height: calc(100dvh - 2rem); overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: 22px;
+  padding: 1.9rem 1.4rem 1.3rem; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.03) inset;
+  opacity: 0; transform: translateY(10px) scale(.92); transform-origin: 50% 60%; will-change: transform, opacity; backface-visibility: hidden;
+  transition: opacity 320ms cubic-bezier(.16,1,.3,1), transform 480ms cubic-bezier(.22,1.2,.36,1); }
+.wa-pop.open .wa-card { opacity: 1; transform: none; animation: wa-float 6s ease-in-out 600ms infinite; }
+.wa-pop.closing .wa-card { opacity: 0; transform: translateY(6px) scale(.95); animation: none; transition-duration: 220ms; transition-timing-function: cubic-bezier(.4,0,1,1); }
+@keyframes wa-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+.wa-admin { display: flex; align-items: center; gap: .7rem; margin-top: 1rem; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 14px; text-align: left;
+  background: color-mix(in srgb, #25D366 6%, transparent); color: var(--text); text-decoration: none; transition: border-color var(--t) var(--ease), transform var(--t) var(--ease); }
+.wa-admin:hover { border-color: color-mix(in srgb, #25D366 45%, transparent); transform: translateY(-1px); }
+.wa-admin .wa-admin-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; color: #fff; background: #25D366; }
+.wa-admin span { display: grid; line-height: 1.3; min-width: 0; } .wa-admin small { color: var(--muted); font-size: .78rem; }
+.wa-admin .arr { margin-left: auto; color: var(--muted); }
 .wa-x { position: absolute; top: .75rem; right: .75rem; }
 .wa-icon { width: 60px; height: 60px; margin: 0 auto 1rem; border-radius: 18px; display: grid; place-items: center; color: #25D366;
   background: color-mix(in srgb, #25D366 12%, transparent); border: 1px solid color-mix(in srgb, #25D366 28%, transparent);
@@ -606,3 +609,39 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .chat-input:focus { outline: none; border-color: var(--text); }
 .chat-send { height: 44px; width: 44px; flex: none; border-radius: 12px; }
 
+
+/* ---------------------------------------------------------------- navigasi instan antar halaman (Chrome/Edge) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
+
+/* ---------------------------------------------------------------- tombol kembali */
+.backbar { display: flex; align-items: center; gap: .5rem; padding: .55rem clamp(1rem, 3vw, 2rem) 0; min-width: 0; }
+.back-btn { gap: .3rem; padding-left: .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.back-btn svg { width: 16px; height: 16px; transition: transform var(--t) var(--ease); }
+.back-btn:hover svg { transform: translateX(-2px); }
+.backbar-title { color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 900px) { .backbar-title { display: none; } }
+.sb-badge.muted-badge { background: transparent; border: 0; color: var(--faint, var(--muted)); padding: 0; }
+.sb-badge.muted-badge svg { width: 13px; height: 13px; }
+
+/* ---------------------------------------------------------------- promo top up game (dashboard) */
+.game-promo { display: grid; gap: 1.1rem; overflow: hidden; margin-bottom: 1.25rem; }
+.game-promo-text { display: grid; gap: .65rem; justify-items: start; min-width: 0; }
+.game-promo-text .h3 { margin: 0; font-size: clamp(1.05rem, 2.4vw, 1.3rem); }
+.game-promo-text p { margin: 0; max-width: 70ch; font-size: .92rem; line-height: 1.6; }
+.game-promo-points { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .86rem; }
+.game-promo-points li { display: inline-flex; align-items: center; gap: .35rem; }
+.game-promo-points svg { width: 15px; height: 15px; color: var(--success, #22c55e); }
+.game-marquee { margin: 0 -1.4rem; padding: .35rem 0 .2rem; }
+.game-marquee .marquee-track { animation-duration: 30s; }
+.game-chip { display: inline-flex; align-items: center; gap: .7rem; padding: .5rem 1rem .5rem .5rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card-2, var(--card));
+  color: var(--text); text-decoration: none; white-space: nowrap; transition: border-color var(--t) var(--ease), transform var(--t) var(--ease); }
+.game-chip:hover { border-color: var(--border-strong, var(--muted)); transform: translateY(-2px); }
+.game-chip img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.game-chip span { display: grid; line-height: 1.25; } .game-chip strong { font-size: .9rem; font-weight: 600; } .game-chip small { color: var(--muted); font-size: .76rem; }
+@media (prefers-reduced-motion: reduce) { .game-marquee .marquee-track { animation: none; flex-wrap: wrap; } .wa-pop.open .wa-card { animation: none; } }
+
+/* ---------------------------------------------------------------- akun IndoSMM (admin) */
+.smm-provider { margin-bottom: 1rem; border-color: color-mix(in srgb, var(--accent, #3b82f6) 35%, var(--border)); }
+.smm-provider .h3 { display: inline-flex; align-items: center; gap: .45rem; margin: 0; }
+.smm-provider .h3 svg { width: 18px; height: 18px; }

@@ -1,8 +1,17 @@
 // Sesi pengguna: login, register, logout, pengecekan sesi ke backend, proteksi halaman.
-import { api, post, setCsrf, ApiError } from "./api.js";
+import { api, doRefresh, post, setCsrf, ApiError } from "./api.js";
 
 let session = null;        // { user, settings }
 let loaded = false;
+
+const SS_KEY = "ayaka_sess";
+function store(v) { try { if (v) sessionStorage.setItem(SS_KEY, JSON.stringify(v)); else sessionStorage.setItem(SS_KEY, "null"); } catch {} }
+/** Sesi tersimpan dari halaman sebelumnya (tab yang sama) agar halaman bisa langsung dirender.
+ *  Mengembalikan undefined bila belum ada cache. Selalu divalidasi ulang oleh loadSession(). */
+export function peekSession() {
+  try { const raw = sessionStorage.getItem(SS_KEY); if (raw === null) return undefined; const v = JSON.parse(raw); if (v) { session = v; setCsrf(v.csrf_token); } return v; }
+  catch { return undefined; }
+}
 
 export function currentSession() { return session; }
 export function isAdmin() { return !!session?.user?.roles?.includes("admin"); }
@@ -14,18 +23,19 @@ export async function loadSession(force = false) {
     setCsrf(data.csrf_token); session = data;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
-      try { const { data } = await post("/api/auth/refresh"); setCsrf(data.csrf_token); session = data; }
+      // refresh token dibagi dengan klien API agar tidak terjadi dua rotasi bersamaan
+      try { if (!(await doRefresh())) throw 0; const { data } = await api("/api/auth/me"); setCsrf(data.csrf_token); session = data; }
       catch { session = null; }
     } else if (e instanceof ApiError && e.code === "NETWORK_ERROR") { session = null; }
     else session = null;
   }
-  loaded = true;
+  loaded = true; store(session);
   window.dispatchEvent(new CustomEvent("ayaka:session", { detail: session }));
   return session;
 }
 
 function applyPayload(data) {
-  setCsrf(data.csrf_token); session = data; loaded = true;
+  setCsrf(data.csrf_token); session = data; loaded = true; store(session);
   window.dispatchEvent(new CustomEvent("ayaka:session", { detail: session }));
   return session;
 }
@@ -38,7 +48,7 @@ export async function changePassword(current_password, new_password) {
 
 export async function logout(redirect = "index.html") {
   try { await post("/api/auth/logout"); } catch { /* abaikan */ }
-  session = null; loaded = true;
+  session = null; loaded = true; store(null);
   try { localStorage.removeItem("ayaka_theme_user"); } catch {}
   location.href = redirect;
 }
@@ -56,6 +66,6 @@ export async function requireAuth() {
 
 export function updateSessionUser(patch) {
   if (!session) return;
-  Object.assign(session.user, patch);
+  Object.assign(session.user, patch); store(session);
   window.dispatchEvent(new CustomEvent("ayaka:session", { detail: session }));
 }

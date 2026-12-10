@@ -6,10 +6,19 @@ export const GH_PATH = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 
 export const githubIcon = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" aria-hidden="true"><path d="${GH_PATH}"/></svg>`;
 
 let cfgPromise = null;
+const CFG_KEY = "ayaka_cfg";
+function fetchConfig() {
+  return fetch(API_BASE + "/api/public/config", { credentials: "include", headers: { Accept: "application/json" } })
+    .then((r) => r.json()).then((j) => { const d = j.success ? j.data : {}; try { sessionStorage.setItem(CFG_KEY, JSON.stringify(d)); } catch {} return d; })
+    .catch(() => ({}));
+}
+/** Konfigurasi publik. Memakai cache sesi tab (instan) lalu diperbarui di latar belakang. */
 export function publicConfig(force = false) {
   if (!cfgPromise || force) {
-    cfgPromise = fetch(API_BASE + "/api/public/config", { credentials: "include", headers: { Accept: "application/json" } })
-      .then((r) => r.json()).then((j) => (j.success ? j.data : {})).catch(() => ({}));
+    let cached = null;
+    if (!force) { try { cached = JSON.parse(sessionStorage.getItem(CFG_KEY) || "null"); } catch {} }
+    const fresh = fetchConfig();
+    cfgPromise = cached ? Promise.resolve(cached) : fresh;
   }
   return cfgPromise;
 }
@@ -111,10 +120,13 @@ function showGate(cfg) {
 
 /* ------------------------------------------------- pop-up saluran WhatsApp */
 const WA_SKIP = "ayaka_wa_hide", WA_SEEN = "ayaka_wa_seen";
+export const ADMIN_WA = "https://wa.me/6282339430604";
 export async function maybeWhatsappPopup() {
   const cfg = await publicConfig();
-  const wa = cfg.whatsapp_channel;
-  if (!wa?.enabled || !wa.url) return;
+  const ch = cfg.whatsapp_channel;
+  // Bila saluran nonaktif, pop-up tetap tampil berisi kontak WhatsApp admin.
+  const wa = ch?.enabled && ch.url ? ch : { url: ADMIN_WA, admin_only: true, title: "Butuh bantuan?",
+    message: "Hubungi admin AYAKA STORE lewat WhatsApp untuk pertanyaan produk, kendala pesanan, atau top up saldo." };
   try { if (localStorage.getItem(WA_SKIP) === wa.url || sessionStorage.getItem(WA_SEEN)) return; } catch {}
   setTimeout(() => openWhatsapp(wa), 600);
 }
@@ -133,9 +145,13 @@ function openWhatsapp(wa) {
       <h2 id="wa-title">${esc(wa.title)}</h2>
       <p id="wa-msg" class="muted">${esc(wa.message)}</p>
       <div class="wa-actions">
-        <a class="btn btn-primary wa-join" href="${esc(wa.url)}" target="_blank" rel="noopener noreferrer" data-wa-join>Gabung Saluran</a>
+        ${wa.admin_only ? `<a class="btn btn-primary wa-join" href="${ADMIN_WA}" target="_blank" rel="noopener noreferrer" data-wa-join>Chat Admin di WhatsApp</a>` : `<a class="btn btn-primary wa-join" href="${esc(wa.url)}" target="_blank" rel="noopener noreferrer" data-wa-join>Gabung Saluran</a>`}
         <button class="btn btn-ghost" type="button" data-wa-close>Nanti saja</button>
       </div>
+      ${wa.admin_only ? "" : `<a class="wa-admin" href="${ADMIN_WA}" target="_blank" rel="noopener noreferrer" data-wa-admin>
+        <span class="wa-admin-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="${WA_PATH}"/></svg></span>
+        <span><strong>Chat Admin</strong><small>+62 823-3943-0604 · bantuan & pesanan</small></span>
+        <svg class="arr" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>`}
       <label class="wa-skip"><input type="checkbox" data-wa-skip> Jangan tampilkan lagi</label>
     </div>`;
   document.body.appendChild(el);

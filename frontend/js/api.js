@@ -17,7 +17,7 @@ function cookie(name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-async function doRefresh() {
+export async function doRefresh() {
   if (!refreshing) {
     refreshing = fetch(API_BASE + "/api/auth/refresh", { method: "POST", credentials: "include", headers: { Accept: "application/json" } })
       .then(async (r) => { const j = await r.json().catch(() => ({})); if (j.success) setCsrf(j.data.csrf_token); return !!j.success; })

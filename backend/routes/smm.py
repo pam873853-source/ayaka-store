@@ -106,6 +106,12 @@ def summary(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(g
     return ok(smm.user_summary(db, cu.id))
 
 
+@router.get("/provider-summary")
+def provider_summary(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("providers.manage"))):
+    """Saldo, total belanja, dan pesanan aktif akun IndoSMM secara real-time (khusus admin)."""
+    return ok(smm.provider_summary(db))
+
+
 # ================================================================== admin
 @admin_router.get("")
 def admin_smm(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("providers.manage"))):

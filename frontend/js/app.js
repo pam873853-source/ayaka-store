@@ -2,7 +2,7 @@
 // sidebar + bottom navigation, polling maintenance, pelacakan pengunjung, dan router halaman.
 import { get, patch, post } from "./api.js";
 import { POLL_STATUS_MS } from "./config.js";
-import { currentSession, isAdmin, loadSession, logout } from "./auth.js";
+import { currentSession, isAdmin, loadSession, logout, peekSession } from "./auth.js";
 
 /* ------------------------------------------------------------------ ikon SVG (stroke, 24px) */
 const P = {
@@ -75,7 +75,22 @@ export const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase())}"
 export function initials(name) { return esc(String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()); }
 
 /* Logo resmi aplikasi (dipakai walau logo_url di database kosong) */
-const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"], [/cap\s*cut/i, "/assets/logos/capcut.png"]];
+const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"], [/cap\s*cut/i, "/assets/logos/capcut.png"],
+  [/mobile\s*legends?|\bmlbb\b|^ml\b/i, "/assets/logos/mobile-legends.webp"], [/free\s*fire|\bff\b/i, "/assets/logos/free-fire.webp"],
+  [/genshin/i, "/assets/logos/genshin-impact.webp"], [/honor\s*of\s*kings|\bhok\b/i, "/assets/logos/honor-of-kings.webp"],
+  [/call\s*of\s*duty|\bcodm\b/i, "/assets/logos/codm.webp"]];
+export const GAME_LOGOS = [
+  { slug: "mobile-legends", name: "Mobile Legends", tag: "Diamond", logo_url: "/assets/logos/mobile-legends.webp" },
+  { slug: "free-fire", name: "Free Fire", tag: "Diamond", logo_url: "/assets/logos/free-fire.webp" },
+  { slug: "genshin-impact", name: "Genshin Impact", tag: "Genesis Crystal", logo_url: "/assets/logos/genshin-impact.webp" },
+  { slug: "honor-of-kings", name: "Honor of Kings", tag: "Token", logo_url: "/assets/logos/honor-of-kings.webp" },
+  { slug: "codm", name: "Call of Duty Mobile", tag: "CP", logo_url: "/assets/logos/codm.webp" },
+];
+export function fillGameMarquee(el) {
+  if (!el) return;
+  let row = [...GAME_LOGOS]; while (row.length < 10) row = row.concat(GAME_LOGOS);
+  el.innerHTML = [...row, ...row].map((g, i) => `<a class="game-chip" href="products.html?category=game-topup&q=${encodeURIComponent(g.name)}" ${i >= row.length ? 'aria-hidden="true" tabindex="-1"' : ""}><img src="${g.logo_url}" alt="${esc(g.name)}" width="44" height="44" decoding="async"><span><strong>${esc(g.name)}</strong><small>${esc(g.tag)}</small></span></a>`).join("");
+}
 export function logo(p, size = "") {
   const key = `${p?.slug || ""} ${p?.name || ""}`;
   const url = (OFFICIAL_LOGOS.find(([re]) => re.test(key)) || [])[1] || p?.logo_url;
@@ -215,15 +230,53 @@ export function observeReveal(root = document) {
   $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));
 }
 
-/* ------------------------------------------------------------------ transisi halaman */
-document.addEventListener("click", (e) => {
-  const a = e.target.closest("a[href]");
-  if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || reduceMotion) return;
-  const href = a.getAttribute("href");
-  if (!href || href.startsWith("#") || href.startsWith("http") || href.startsWith("mailto:") || a.hasAttribute("download")) return;
-  e.preventDefault(); document.body.classList.add("leaving"); setTimeout(() => (location.href = href), 170);
-});
-addEventListener("pageshow", (e) => { if (e.persisted) document.body.classList.remove("leaving"); });
+/* ------------------------------------------------------------------ navigasi instan + riwayat */
+// Tanpa jeda animasi keluar: halaman langsung berpindah. Tautan di-prefetch saat disentuh/di-hover.
+const prefetched = new Set();
+function prefetch(href) {
+  try {
+    const u = new URL(href, location.href);
+    if (u.origin !== location.origin || !/\.html$|\/$/.test(u.pathname) || prefetched.has(u.pathname)) return;
+    prefetched.add(u.pathname);
+    const l = document.createElement("link"); l.rel = "prefetch"; l.href = u.pathname; l.as = "document"; document.head.appendChild(l);
+  } catch {}
+}
+const onIntent = (e) => { const a = e.target.closest?.("a[href]"); if (a && !a.target) prefetch(a.getAttribute("href")); };
+document.addEventListener("pointerover", onIntent, { passive: true });
+document.addEventListener("touchstart", onIntent, { passive: true });
+
+// Tumpukan riwayat per tab untuk tombol Kembali yang kembali ke halaman sebelumnya (bukan selalu ke dashboard).
+const NAV_KEY = "ayaka_nav";
+const here = () => location.pathname.split("/").pop() + location.search + location.hash;
+function navStack() { try { return JSON.parse(sessionStorage.getItem(NAV_KEY) || "[]"); } catch { return []; } }
+function saveStack(st) { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(st.slice(-30))); } catch {} }
+export function recordNav() {
+  const st = navStack(), cur = here();
+  if (st[st.length - 1] === cur) return;                    // muat ulang
+  if (st[st.length - 2] === cur) { st.pop(); saveStack(st); return; } // kembali lewat browser
+  st.push(cur); saveStack(st);
+}
+const PARENT = {
+  product: () => { const c = new URLSearchParams(location.search).get("category"); return c ? `products.html?category=${encodeURIComponent(c)}` : "products.html"; },
+  products: () => (new URLSearchParams(location.search).get("category") ? "products.html" : "dashboard.html"),
+  smm: () => "products.html", topup: () => "transactions.html", settings: () => "profile.html",
+  docs: () => "settings.html", chat: () => "dashboard.html",
+  admin: () => ((location.hash.slice(1) || "dashboard").split("?")[0] !== "dashboard" ? "admin.html#dashboard" : "dashboard.html"),
+};
+export function goBack() {
+  const st = navStack();
+  const prev = st[st.length - 2];
+  // history.back() hanya bila entri riwayat browser sebelumnya memang halaman `prev` (scroll & cache tetap terjaga)
+  let fromPrev = false;
+  try { const r = document.referrer && new URL(document.referrer); fromPrev = !!r && r.origin === location.origin && (r.pathname.split("/").pop() + r.search) === (prev || "").split("#")[0]; } catch {}
+  const samePage = prev && prev.split("#")[0] === here().split("#")[0];   // mis. menu admin berbasis hash
+  if (prev && (fromPrev || samePage) && history.length > 1) { history.back(); return; }
+  if (prev) { st.splice(-2, 2); saveStack(st); location.href = prev; return; }
+  const page = document.body.dataset.page;
+  location.href = (PARENT[page] || (() => (page === "dashboard" ? "index.html" : "dashboard.html")))();
+}
+addEventListener("hashchange", () => recordNav());
+addEventListener("pageshow", (e) => { if (e.persisted) { document.body.classList.remove("leaving"); recordNav(); } });
 
 /* ------------------------------------------------------------------ status sistem & maintenance */
 let systemStatus = null;
@@ -300,7 +353,7 @@ function renderShell(active, title) {
     <div class="sb-backdrop" data-sb-close></div>
     <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
       <div class="sb-head">${brand()}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar" title="Ciutkan sidebar">${icon("chevronLeft")}</button><button class="btn btn-ghost btn-icon btn-sm sb-close" data-sb-close aria-label="Tutup menu">${icon("x")}</button></div>
-      <nav class="sb-nav">${links}${isAdmin() ? `<div class="sb-group">Admin</div><a class="sb-link" href="admin.html">${icon("shield")}<span class="sb-label">Panel Admin</span></a>` : ""}</nav>
+      <nav class="sb-nav">${links}<div class="sb-group">Admin</div><a class="sb-link" href="admin.html" title="Panel Admin">${icon("shield")}<span class="sb-label">Panel Admin</span>${isAdmin() ? "" : `<span class="sb-badge muted-badge">${icon("lock")}</span>`}</a></nav>
       <div class="sb-foot"><div class="sb-status" data-sys-status><span class="dot"></span><span>System Online</span></div>${themeSwitcher()}${userBlock}</div>
     </aside>
     <div class="main">
@@ -308,6 +361,7 @@ function renderShell(active, title) {
         <div class="row" style="gap:.4rem">${s ? `<span class="badge plain mono" title="Saldo">${icon("wallet", "")}&nbsp;<span data-balance>${rupiah(s.user.balance)}</span></span>
           <div style="position:relative"><button class="btn btn-ghost btn-icon notif-btn" data-notif aria-label="Notifikasi">${icon("bell")}</button><div class="dropdown" data-notif-panel></div></div>` : `<a href="login.html" class="btn btn-primary btn-sm">Login</a>`}
           <button class="btn btn-ghost btn-icon" data-theme-cycle aria-label="Ganti tema" style="display:var(--tc,inline-flex)">${icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun")}</button></div></header>
+      <div class="backbar"><button class="btn btn-ghost btn-sm back-btn" type="button" data-back aria-label="Kembali ke halaman sebelumnya">${icon("chevronLeft")}<span>Kembali</span></button><span class="backbar-title">${esc(title)}</span></div>
       <main class="content" id="main">${content}</main>
     </div>
     <nav class="bottom-nav" aria-label="Navigasi bawah"><span class="bn-indicator" style="transform:translateX(${Math.max(bActive, 0) * 100}%);${bActive < 0 ? "opacity:0" : ""}"></span>
@@ -345,6 +399,7 @@ function renderShell(active, title) {
     const ind = $(".bn-indicator"); ind.style.opacity = 1; ind.style.transform = `translateX(${a.dataset.bn * 100}%)`;
     $$(".bn-item").forEach((x) => x.classList.toggle("active", x === a));
   }));
+  $("[data-back]")?.addEventListener("click", goBack);
   if (s) setupNotifications();
 }
 
@@ -391,17 +446,25 @@ const PAGES = {
 async function boot() {
   const page = document.body.dataset.page;
   const shell = document.body.dataset.shell;
+  const needAuth = document.body.dataset.auth === "required";
+  recordNav();
   const gate = await import("./gate.js");
-  await gate.ensureHuman();
-  const s = await loadSession();
+  await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
+  // Render langsung memakai sesi tersimpan, validasi ke server berjalan di latar belakang.
+  const cached = peekSession();
+  const fresh = loadSession(true);
+  const useCache = cached !== undefined && !(needAuth && !cached);
+  let s = useCache ? cached : await fresh;
   if (s?.settings?.theme) applyTheme(s.settings.theme);
   if (shell) {
-    if (document.body.dataset.auth === "required" && !s) {
-      location.replace("login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search));
-      return;
-    }
+    if (needAuth && !s) { toLogin(); return; }
     renderShell(shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell, document.body.dataset.title || "");
   }
+  if (useCache) fresh.then((ns) => {
+    if (needAuth && !ns) return toLogin();
+    if (!!ns !== !!cached || (ns && cached && ns.user.id !== cached.user.id)) return location.reload();
+    if (ns) refreshBalance(ns.user.balance);
+  });
   startStatusPolling();
   if (page !== "admin") track();
   try { await PAGES[page]?.(); }
@@ -409,7 +472,9 @@ async function boot() {
   observeReveal();
   if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
   if (s && page !== "admin") startBalancePolling();
+  (window.requestIdleCallback || setTimeout)(() => [...NAV, ...BOTTOM].forEach((n) => n.href && prefetch(n.href)));
 }
+function toLogin() { location.replace("login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search)); }
 
 /* Saldo real-time: perbarui semua [data-balance] berkala & saat tab aktif kembali */
 let balTimer = null;

@@ -2,7 +2,7 @@
 import { get, patch, post, del, upload } from "./api.js";
 import { POLL_STATS_MS } from "./config.js";
 import { changePassword, currentSession, isAdmin, login, logout } from "./auth.js";
-import { $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, dt, emptyState, esc, icon, loadChartJs, logo,
+import { goBack, $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, dt, emptyState, esc, icon, loadChartJs, logo,
          modal, num, observeReveal, rupiah, setLoading, showFieldErrors, themeSwitcher, toast, toastError } from "./app.js";
 
 const MENU = [
@@ -80,11 +80,13 @@ function renderShell() {
         <button class="sb-link" data-logout>${icon("logout")}<span class="sb-label">Logout</span></button></div></aside>
     <div class="main"><header class="topbar"><div class="row"><span class="tb-brand">${brand()}</span><h1 id="a-title">Admin</h1></div>
       <div class="row"><span class="badge plain" id="mt-flag"></span><button class="btn btn-ghost btn-icon" data-menu-toggle aria-label="Menu admin">${icon("menu")}</button></div></header>
+      <div class="backbar"><button class="btn btn-ghost btn-sm back-btn" type="button" data-back aria-label="Kembali ke halaman sebelumnya">${icon("chevronLeft")}<span>Kembali</span></button><span class="backbar-title" id="a-crumb">Admin</span></div>
       <div class="admin-tabs content" style="padding-bottom:0" id="mobile-tabs">${MENU.map(([id, l]) => `<a class="chip" href="#${id}" data-chip="${id}" style="display:inline-flex;align-items:center;white-space:nowrap;text-decoration:none">${l}</a>`).join("")}</div>
       <main class="content" id="main"></main></div></div>`;
   const style = document.createElement("style");
   style.textContent = "@media(min-width:900px){#mobile-tabs,[data-menu-toggle]{display:none!important}}";
   document.head.appendChild(style);
+  $("[data-back]").addEventListener("click", goBack);
   $("[data-collapse]").addEventListener("click", () => { const sh = $(".shell"); sh.classList.toggle("collapsed"); localStorage.setItem("ayaka_asb", sh.classList.contains("collapsed") ? "1" : "0"); });
   $("[data-logout]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari panel admin?", "Logout")) logout("admin.html"); });
   $("[data-menu-toggle]").addEventListener("click", () => $("#mobile-tabs").scrollIntoView({ behavior: "smooth" }));
@@ -99,6 +101,7 @@ async function route() {
   $$("[data-menu]").forEach((a) => a.classList.toggle("active", a.dataset.menu === v));
   $$("[data-chip]").forEach((a) => a.setAttribute("aria-pressed", String(a.dataset.chip === v)));
   $("#a-title").textContent = MENU.find((m) => m[0] === v)[1];
+  if ($("#a-crumb")) $("#a-crumb").textContent = "Admin · " + MENU.find((m) => m[0] === v)[1];
   main().innerHTML = '<div class="skeleton" style="height:90px;border-radius:14px"></div><div class="skeleton" style="height:320px;border-radius:14px"></div>';
   try { await VIEWS[v](); } catch (e) {
     if (e.code === "PASSWORD_CHANGE_REQUIRED") return renderForceChange();
