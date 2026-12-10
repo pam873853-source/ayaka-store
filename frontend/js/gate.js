@@ -72,7 +72,7 @@ function showGate(cfg) {
     el.className = "hv-gate";
     el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "hv-title");
     el.innerHTML = `<div class="hv-card">
-        <div class="hv-brand"><span class="brand-mark">A</span><strong>AYAKA STORE</strong></div>
+        <div class="hv-brand"><span class="brand-mark"><img src="/assets/brand/ayaka-64.png" alt="" width="30" height="30" decoding="async"></span><strong>AYAKA STORE</strong></div>
         <h1 id="hv-title">Verifikasi keamanan</h1>
         <p class="muted">Kami perlu memastikan Anda bukan bot sebelum membuka website. Proses ini biasanya selesai otomatis dalam beberapa detik.</p>
         <div class="hv-widget" data-hv-widget></div>

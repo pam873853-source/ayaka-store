@@ -74,8 +74,11 @@ export const STATUS_LABEL = { AVAILABLE: "AVAILABLE", COMING_SOON: "COMING SOON"
 export const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase())}">${esc(STATUS_LABEL[s] || s)}</span>`;
 export function initials(name) { return esc(String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()); }
 
+/* Logo resmi aplikasi (dipakai walau logo_url di database kosong) */
+const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"], [/cap\s*cut/i, "/assets/logos/capcut.png"]];
 export function logo(p, size = "") {
-  const url = p?.logo_url;
+  const key = `${p?.slug || ""} ${p?.name || ""}`;
+  const url = (OFFICIAL_LOGOS.find(([re]) => re.test(key)) || [])[1] || p?.logo_url;
   let inner;
   if (url && /^\/assets\/logos\/[a-z0-9-]+\.svg$/.test(url)) inner = `<span class="logo-mask" style="--src:url('${esc(url)}')"></span>`;
   else if (url) inner = `<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`;
@@ -193,8 +196,8 @@ export const SOCIAL_LOGOS = [["Instagram", "instagram"], ["TikTok", "tiktok"], [
    saat katalog belum termuat atau API sedang gagal. Begitu katalog tersedia, diganti data asli dari database. */
 const L = (slug) => `/assets/logos/${slug}.svg`;
 export const SHOWCASE_FALLBACK = [
-  { name: "Alight Motion Pro" }, { name: "Netflix", logo_url: L("netflix") }, { name: "Spotify Premium", logo_url: L("spotify") },
-  { name: "YouTube Premium", logo_url: L("youtube") }, { name: "Canva Pro", logo_url: L("canva") }, { name: "CapCut Pro" },
+  { name: "Alight Motion Pro", logo_url: "/assets/logos/alight-motion.png" }, { name: "Netflix", logo_url: L("netflix") }, { name: "Spotify Premium", logo_url: L("spotify") },
+  { name: "YouTube Premium", logo_url: L("youtube") }, { name: "Canva Pro", logo_url: L("canva") }, { name: "CapCut Pro", logo_url: "/assets/logos/capcut.png" },
   { name: "PicsArt", logo_url: L("picsart") }, { name: "VSCO", logo_url: L("vsco") }, { name: "Remini" },
   { name: "Mobile Legends" }, { name: "Free Fire" }, { name: "PUBG Mobile", logo_url: L("pubg") },
   { name: "Genshin Impact" }, { name: "Roblox", logo_url: L("roblox") }, { name: "Call of Duty Mobile" }, { name: "Honor of Kings" }];
@@ -256,9 +259,12 @@ function track() {
 }
 
 /* ------------------------------------------------------------------ sidebar + bottom nav */
+export const AYAKA_AVATAR = "/assets/brand/ayaka-128.png";
+export const ayakaAvatar = (cls = "") => `<span class="ai-avatar ${cls}"><img src="${AYAKA_AVATAR}" alt="" decoding="async"></span>`;
 export const NAV = [
   { id: "home", label: "Home", icon: "home", href: "index.html" },
   { id: "dashboard", label: "Dashboard", icon: "dashboard", href: "dashboard.html" },
+  { id: "chat", label: "Chat AI", img: AYAKA_AVATAR, href: "chat.html", badge: "Baru" },
   { group: "Produk" },
   { id: "app-premium", label: "App Premium", icon: "app", href: "products.html?category=app-premium" },
   { id: "game-topup", label: "Game Top Up", icon: "game", href: "products.html?category=game-topup" },
@@ -277,7 +283,7 @@ const BOTTOM = [
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html", match: ["statistics"] },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html", match: ["profile", "settings"] },
 ];
-export const brand = (sub = "") => `<a href="index.html" class="brand" aria-label="AYAKA STORE beranda"><span class="brand-mark">A</span><span class="brand-text">AYAKA STORE${sub}</span></a>`;
+export const brand = (sub = "") => `<a href="index.html" class="brand" aria-label="AYAKA STORE beranda"><span class="brand-mark"><img src="/assets/brand/ayaka-64.png" alt="" width="30" height="30" decoding="async"></span><span class="brand-text">AYAKA STORE${sub}</span></a>`;
 
 function renderShell(active, title) {
   const s = currentSession();
@@ -285,19 +291,20 @@ function renderShell(active, title) {
   const content = host.innerHTML;
   const collapsed = s?.settings?.sidebar_collapsed || localStorage.getItem("ayaka_sb") === "1";
   const links = NAV.map((n) => n.group ? `<div class="sb-group">${n.group}</div>` :
-    `<a class="sb-link ${n.id === active ? "active" : ""}" href="${n.href}" ${n.id === active ? 'aria-current="page"' : ""} title="${n.label}">${icon(n.icon)}<span class="sb-label">${n.label}</span>${n.badge ? `<span class="sb-badge">${n.badge}</span>` : ""}</a>`).join("");
+    `<a class="sb-link ${n.id === active ? "active" : ""}" href="${n.href}" ${n.id === active ? 'aria-current="page"' : ""} title="${n.label}">${n.img ? `<span class="sb-img"><img src="${n.img}" alt="" decoding="async"></span>` : icon(n.icon)}<span class="sb-label">${n.label}</span>${n.badge ? `<span class="sb-badge">${n.badge}</span>` : ""}</a>`).join("");
   const userBlock = s ? `<div class="sb-user">${avatar(s.user)}<div class="u-meta"><div class="u-name">${esc(s.user.full_name || s.user.username)}</div><div class="u-sub">@${esc(s.user.username)}</div></div></div>
       <button class="sb-link" data-logout title="Logout">${icon("logout")}<span class="sb-label">Logout</span></button>`
     : `<a class="btn btn-primary btn-block" href="login.html">${icon("user")}<span class="sb-label">Login / Daftar</span></a>`;
   const bActive = BOTTOM.findIndex((b) => b.match.includes(active));
   host.innerHTML = `<div class="shell ${collapsed ? "collapsed" : ""}">
-    <aside class="sidebar" aria-label="Navigasi utama">
-      <div class="sb-head">${brand()}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar" title="Ciutkan sidebar">${icon("chevronLeft")}</button></div>
+    <div class="sb-backdrop" data-sb-close></div>
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+      <div class="sb-head">${brand()}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar" title="Ciutkan sidebar">${icon("chevronLeft")}</button><button class="btn btn-ghost btn-icon btn-sm sb-close" data-sb-close aria-label="Tutup menu">${icon("x")}</button></div>
       <nav class="sb-nav">${links}${isAdmin() ? `<div class="sb-group">Admin</div><a class="sb-link" href="admin.html">${icon("shield")}<span class="sb-label">Panel Admin</span></a>` : ""}</nav>
       <div class="sb-foot"><div class="sb-status" data-sys-status><span class="dot"></span><span>System Online</span></div>${themeSwitcher()}${userBlock}</div>
     </aside>
     <div class="main">
-      <header class="topbar"><div class="row"><span class="tb-brand">${brand()}</span><h1 class="hide-mobile">${esc(title)}</h1></div>
+      <header class="topbar"><div class="row"><button class="btn btn-ghost btn-icon sb-burger" data-sb-open aria-label="Buka menu" aria-expanded="false" aria-controls="sidebar">${icon("menu")}</button><span class="tb-brand">${brand()}</span><h1 class="hide-mobile">${esc(title)}</h1></div>
         <div class="row" style="gap:.4rem">${s ? `<span class="badge plain mono" title="Saldo">${icon("wallet", "")}&nbsp;<span data-balance>${rupiah(s.user.balance)}</span></span>
           <div style="position:relative"><button class="btn btn-ghost btn-icon notif-btn" data-notif aria-label="Notifikasi">${icon("bell")}</button><div class="dropdown" data-notif-panel></div></div>` : `<a href="login.html" class="btn btn-primary btn-sm">Login</a>`}
           <button class="btn btn-ghost btn-icon" data-theme-cycle aria-label="Ganti tema" style="display:var(--tc,inline-flex)">${icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun")}</button></div></header>
@@ -316,6 +323,16 @@ function renderShell(active, title) {
     const c = sh.classList.contains("collapsed"); localStorage.setItem("ayaka_sb", c ? "1" : "0");
     if (currentSession()) patch("/api/me/settings", { sidebar_collapsed: c }).then(() => (currentSession().settings.sidebar_collapsed = c)).catch(() => {});
   });
+  // Sidebar geser dari kiri (mobile/tablet)
+  const shellEl = $(".shell"), burger = $("[data-sb-open]");
+  const setDrawer = (open) => {
+    shellEl.classList.toggle("sb-open", open); burger?.setAttribute("aria-expanded", String(open));
+    document.documentElement.classList.toggle("sb-lock", open);
+  };
+  burger?.addEventListener("click", () => setDrawer(true));
+  $$("[data-sb-close]").forEach((b) => b.addEventListener("click", () => setDrawer(false)));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shellEl.classList.contains("sb-open")) setDrawer(false); });
+  matchMedia("(min-width: 900px)").addEventListener?.("change", (e) => { if (e.matches) setDrawer(false); });
   $("[data-logout]")?.addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari akun Anda?", "Logout")) logout(); });
   $("[data-theme-cycle]")?.addEventListener("click", (e) => {
     const order = ["system", "dark", "light"]; const cur = document.documentElement.dataset.themePref || "system";
@@ -364,6 +381,7 @@ const PAGES = {
   topup: () => import("./pages.js").then((m) => m.initTopup()),
   profile: () => import("./pages.js").then((m) => m.initProfile()),
   settings: () => import("./pages.js").then((m) => m.initSettings()),
+  chat: () => import("./chat.js").then((m) => m.initChat()),
   docs: () => import("./pages.js").then((m) => m.initDocs()),
   maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
   smm: () => import("./smm.js").then((m) => m.initSmm()),

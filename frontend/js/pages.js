@@ -269,15 +269,15 @@ export async function initTopup() {
 export async function initProfile() {
   const render = () => {
     const u = currentSession().user;
-    main().innerHTML = pageHead("Profil", "Informasi akun Anda.") + `<div class="grid grid-2">
-      <section class="card stack reveal" style="align-content:start"><div class="row" style="gap:1rem">${avatar(u, "xl")}<div class="stack-sm" style="gap:.15rem"><strong style="font-size:1.1rem">${esc(u.full_name || u.username)}</strong><span class="muted">@${esc(u.username)}</span><span class="hint">Bergabung ${dt(u.created_at, false)}</span></div></div>
+    main().innerHTML = pageHead("Profil", "Informasi akun Anda.") + `<div class="grid grid-2 profile-grid">
+      <section class="card stack reveal" style="align-content:start"><div class="row" style="gap:1rem">${avatar(u, "xl")}<div class="stack-sm profile-id" style="gap:.15rem"><strong style="font-size:1.1rem">${esc(u.full_name || u.username)}</strong><span class="muted">@${esc(u.username)}</span><span class="hint">Bergabung ${dt(u.created_at, false)}</span></div></div>
         <div><input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" class="sr-only"><label for="avatar-file" class="btn btn-sm" role="button" tabindex="0">${icon("upload")} Ganti foto profil</label><p class="hint" style="margin-top:.5rem">PNG, JPG, atau WEBP. Maksimal 2 MB. Disimpan di penyimpanan persisten.</p></div>
         <dl class="kv"><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Verifikasi email</dt><dd>${u.email_verified ? "Terverifikasi" : "Belum diverifikasi"}</dd><dt>Saldo</dt><dd data-balance>${rupiah(u.balance)}</dd><dt>Peran</dt><dd>${esc(u.roles.join(", "))}</dd></dl></section>
       <section class="card stack reveal"><h3 class="h3">Edit profil</h3><form id="profile-form" class="form-grid" novalidate>
         <div class="field"><label for="full_name">Nama lengkap</label><input class="input" id="full_name" name="full_name" maxlength="120" value="${esc(u.full_name || "")}" required minlength="2"><div class="field-error"></div></div>
         <div class="field"><label for="phone">Nomor telepon</label><input class="input" id="phone" name="phone" inputmode="tel" maxlength="32" value="${esc(u.phone || "")}" placeholder="+62…"><div class="field-error"></div></div>
         <div class="field"><label for="bio">Bio</label><textarea class="textarea" id="bio" name="bio" maxlength="280">${esc(u.bio || "")}</textarea><div class="field-error"></div></div>
-        <div class="row"><button class="btn btn-primary" type="submit">Simpan perubahan</button><a class="btn btn-ghost" href="settings.html">${icon("settings")} Pengaturan akun</a></div></form></section></div>`;
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Simpan perubahan</button><a class="btn btn-ghost" href="settings.html">${icon("settings")} Pengaturan akun</a></div></form></section></div>`;
     $("label[for=avatar-file]").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#avatar-file").click(); } });
     $("#avatar-file").addEventListener("change", async (e) => {
       const f = e.target.files[0]; if (!f) return;
