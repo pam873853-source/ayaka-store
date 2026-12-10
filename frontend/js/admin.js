@@ -13,7 +13,7 @@ const MENU = [
 ];
 const STATUSES = ["AVAILABLE", "COMING_SOON", "OUT_OF_STOCK", "DISABLED"];
 const kpi = (l, v, ic, sub = "") => `<div class="card kpi"><span class="kpi-label">${icon(ic)}${esc(l)}</span><span class="kpi-value">${v}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
-const head = (t, sub, act = "") => `<div class="page-head reveal"><div><h2>${esc(t)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}</div>${act ? `<div class="row wrap">${act}</div>` : ""}</div>`;
+const head = (t, sub, act = "") => `<div class="page-head"><div><h2>${esc(t)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}</div>${act ? `<div class="row wrap">${act}</div>` : ""}</div>`;
 const table = (cols, rows) => `<div class="table-wrap"><table class="table"><thead><tr>${cols.map((c) => `<th${c.startsWith("#") ? ' class="num"' : ""}>${esc(c.replace(/^#/, ""))}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 const statusBadge = (on, a = "AKTIF", b = "NONAKTIF") => `<span class="badge ${on ? "success" : "cancelled"}">${a && on ? a : b}</span>`;
 let timers = [], charts = [];
@@ -71,37 +71,73 @@ function renderForceChange() {
 /* ------------------------------------------------------------------ shell admin */
 function renderShell() {
   const u = currentSession().user;
-  $("#app").innerHTML = `<div class="shell ${localStorage.getItem("ayaka_asb") === "1" ? "collapsed" : ""}">
-    <aside class="sidebar" aria-label="Navigasi admin"><div class="sb-head">${brand("")}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar">${icon("chevronLeft")}</button></div>
+  $("#app").innerHTML = `<div class="shell admin-shell ${localStorage.getItem("ayaka_asb") === "1" ? "collapsed" : ""}">
+    <div class="sb-backdrop" data-sb-close></div>
+    <aside class="sidebar" id="admin-sidebar" aria-label="Navigasi admin"><div class="sb-head">${brand("")}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar" title="Ciutkan sidebar">${icon("chevronLeft")}</button><button class="btn btn-ghost btn-icon btn-sm sb-close" data-sb-close aria-label="Tutup menu">${icon("x")}</button></div>
       <nav class="sb-nav"><div class="sb-group">Panel Admin</div>${MENU.map(([id, l, ic]) => `<a class="sb-link" href="#${id}" data-menu="${id}" title="${l}">${icon(ic)}<span class="sb-label">${l}</span></a>`).join("")}
-        <div class="sb-group">Toko</div><a class="sb-link" href="dashboard.html">${icon("home")}<span class="sb-label">Ke halaman pelanggan</span></a><a class="sb-link" href="docs.html">${icon("file")}<span class="sb-label">Dokumentasi API</span></a></nav>
+        <div class="sb-group">Toko</div><a class="sb-link" href="dashboard.html" title="Ke halaman pelanggan">${icon("home")}<span class="sb-label">Ke halaman pelanggan</span></a><a class="sb-link" href="docs.html" title="Dokumentasi API">${icon("file")}<span class="sb-label">Dokumentasi API</span></a></nav>
       <div class="sb-foot"><div class="sb-status" data-sys-status><span class="dot"></span><span>System Online</span></div>${themeSwitcher()}
         <div class="sb-user">${avatar(u)}<div class="u-meta"><div class="u-name">${esc(u.full_name || u.username)}</div><div class="u-sub">Administrator</div></div></div>
-        <button class="sb-link" data-logout>${icon("logout")}<span class="sb-label">Logout</span></button></div></aside>
-    <div class="main"><header class="topbar"><div class="row"><span class="tb-brand">${brand()}</span><h1 id="a-title">Admin</h1></div>
-      <div class="row"><span class="badge plain" id="mt-flag"></span><button class="btn btn-ghost btn-icon" data-menu-toggle aria-label="Menu admin">${icon("menu")}</button></div></header>
-      <div class="backbar"><button class="btn btn-ghost btn-sm back-btn" type="button" data-back aria-label="Kembali ke halaman sebelumnya">${icon("chevronLeft")}<span>Kembali</span></button><span class="backbar-title" id="a-crumb">Admin</span></div>
-      <div class="admin-tabs content" style="padding-bottom:0" id="mobile-tabs">${MENU.map(([id, l]) => `<a class="chip" href="#${id}" data-chip="${id}" style="display:inline-flex;align-items:center;white-space:nowrap;text-decoration:none">${l}</a>`).join("")}</div>
+        <button class="sb-link" data-logout title="Logout">${icon("logout")}<span class="sb-label">Logout</span></button></div></aside>
+    <div class="main"><header class="topbar admin-topbar"><div class="row tb-left"><button class="btn btn-ghost btn-icon sb-burger" data-sb-open aria-label="Buka menu admin" aria-expanded="false" aria-controls="admin-sidebar">${icon("menu")}</button><h1 id="a-title" class="tb-title">Admin</h1></div>
+      <div class="row tb-right"><label class="mt-quick" title="Mode maintenance (real-time)"><span class="mt-quick-label">${icon("wrench")}<span>Maintenance</span><strong data-mt-text>…</strong></span><span class="switch"><input type="checkbox" data-mt-quick aria-label="Mode maintenance" disabled><span></span></span></label></div></header>
+      <div class="mt-banner hidden" data-mt-banner>${icon("wrench")}<span>Mode maintenance <strong>AKTIF</strong> — pelanggan dialihkan ke halaman maintenance.</span></div>
       <main class="content" id="main"></main></div></div>`;
-  const style = document.createElement("style");
-  style.textContent = "@media(min-width:900px){#mobile-tabs,[data-menu-toggle]{display:none!important}}";
-  document.head.appendChild(style);
-  $("[data-back]").addEventListener("click", goBack);
-  $("[data-collapse]").addEventListener("click", () => { const sh = $(".shell"); sh.classList.toggle("collapsed"); localStorage.setItem("ayaka_asb", sh.classList.contains("collapsed") ? "1" : "0"); });
+  const shellEl = $(".shell"), burger = $("[data-sb-open]");
+  const setDrawer = (open) => { shellEl.classList.toggle("sb-open", open); burger.setAttribute("aria-expanded", String(open)); document.documentElement.classList.toggle("sb-lock", open); };
+  burger.addEventListener("click", () => setDrawer(true));
+  $$("[data-sb-close]").forEach((b) => b.addEventListener("click", () => setDrawer(false)));
+  $$(".sidebar .sb-nav a").forEach((a) => a.addEventListener("click", () => setDrawer(false)));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shellEl.classList.contains("sb-open")) setDrawer(false); });
+  matchMedia("(min-width: 900px)").addEventListener?.("change", (e) => { if (e.matches) setDrawer(false); });
+  $("[data-collapse]").addEventListener("click", () => { shellEl.classList.toggle("collapsed"); localStorage.setItem("ayaka_asb", shellEl.classList.contains("collapsed") ? "1" : "0"); });
   $("[data-logout]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari panel admin?", "Logout")) logout("admin.html"); });
-  $("[data-menu-toggle]").addEventListener("click", () => $("#mobile-tabs").scrollIntoView({ behavior: "smooth" }));
-  addEventListener("ayaka:status", (e) => { const m = e.detail.maintenance.enabled; $("#mt-flag").innerHTML = m ? `${icon("wrench")}&nbsp;Maintenance ON` : ""; $("#mt-flag").classList.toggle("hidden", !m); });
+  $("[data-mt-quick]").addEventListener("change", async (e) => {
+    const sw = e.currentTarget, on = sw.checked;
+    sw.checked = !on;                                   // tampilkan status asli sampai server mengonfirmasi
+    await toggleMaintenance(on);
+  });
+  addEventListener("ayaka:status", (e) => applyMaintenanceUI(e.detail.maintenance));
+  // Status maintenance real-time di panel admin: polling cepat + langsung saat tab aktif kembali
+  const pollMt = async () => { try { const { data } = await get("/api/status"); applyMaintenanceUI(data.maintenance); } catch {} };
+  pollMt(); setInterval(() => { if (!document.hidden) pollMt(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMt(); });
 }
-const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vProducts("app-premium"), "game-topup": () => vProducts("game-topup"),
+
+/* ------------------------------------------------------------------ maintenance real-time (dipakai topbar & halaman Maintenance) */
+let mtState = null, mtBusy = false;
+function applyMaintenanceUI(m) {
+  if (!m || mtBusy) return;
+  const changed = mtState && mtState.enabled !== m.enabled;
+  mtState = { enabled: !!m.enabled, message: m.message || "" };
+  const on = mtState.enabled;
+  $$("[data-mt-quick], [data-mt-main]").forEach((sw) => { sw.checked = on; sw.disabled = false; });
+  $$("[data-mt-text]").forEach((el) => (el.textContent = on ? "ON" : "OFF"));
+  $$(".mt-quick").forEach((el) => el.classList.toggle("on", on));
+  $("[data-mt-banner]")?.classList.toggle("hidden", !on);
+  $$("[data-mt-state]").forEach((el) => { el.innerHTML = on ? '<span class="badge pending">ON — pelanggan dialihkan</span>' : '<span class="badge success">OFF — toko berjalan normal</span>'; });
+  if (changed) window.dispatchEvent(new CustomEvent("ayaka:mt-changed", { detail: mtState }));
+}
+async function toggleMaintenance(on, message) {
+  if (mtBusy) return;
+  if (on && !(await confirmDialog("Aktifkan maintenance?", "Pelanggan langsung dialihkan ke halaman maintenance dan transaksi baru ditolak. Admin tetap bisa masuk.", "Aktifkan", true))) return;
+  mtBusy = true; $$("[data-mt-quick], [data-mt-main]").forEach((sw) => (sw.disabled = true));
+  try {
+    const body = { enabled: on }; if (message !== undefined) body.message = message || null;
+    const { data } = await post("/api/admin/maintenance", body);
+    mtBusy = false; applyMaintenanceUI(data);
+    window.dispatchEvent(new CustomEvent("ayaka:mt-changed", { detail: data }));
+    toast(`Maintenance ${on ? "ON" : "OFF"}`, on ? "Pelanggan dialihkan ke halaman maintenance." : "Toko kembali normal.", "success");
+  } catch (err) { mtBusy = false; if (mtState) applyMaintenanceUI(mtState); toastError(err); }
+}
+const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vCatalog("app-premium"), "game-topup": () => vCatalog("game-topup"),
   smm: vSmm, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
 async function route() {
   const id = (location.hash.slice(1) || "dashboard").split("?")[0];
   const v = VIEWS[id] ? id : "dashboard";
   clearTimers();
   $$("[data-menu]").forEach((a) => a.classList.toggle("active", a.dataset.menu === v));
-  $$("[data-chip]").forEach((a) => a.setAttribute("aria-pressed", String(a.dataset.chip === v)));
   $("#a-title").textContent = MENU.find((m) => m[0] === v)[1];
-  if ($("#a-crumb")) $("#a-crumb").textContent = "Admin · " + MENU.find((m) => m[0] === v)[1];
   main().innerHTML = '<div class="skeleton" style="height:90px;border-radius:14px"></div><div class="skeleton" style="height:320px;border-radius:14px"></div>';
   try { await VIEWS[v](); } catch (e) {
     if (e.code === "PASSWORD_CHANGE_REQUIRED") return renderForceChange();
@@ -133,12 +169,12 @@ async function vProducts(cat) {
     const { data } = await get("/api/admin/products" + (cat ? `?category=${cat}` : ""));
     main().innerHTML = head(title, "Kelola produk, status, logo, paket, dan harga.",
       `<button class="btn btn-primary" data-new>${icon("plus")} Produk baru</button>`) +
-      `<div class="notice">${icon("info")}<span>Cara membuka produk COMING SOON: klik <strong>Harga</strong> → tambah paket beserta harganya${cat === "game-topup" ? " (mis. 86 Diamonds — Rp20.000)" : " (mis. 1 Bulan — Rp25.000) dan isi stok bila \"Lacak stok\" aktif"} → klik <strong>Aktifkan</strong>. Produk tidak bisa diaktifkan tanpa harga.</span></div>
+      `<div class="notice">${icon("info")}<span>Cara membuka produk COMING SOON: klik <strong>Harga</strong> → tambah paket beserta harganya${cat === "game-topup" ? " (mis. 86 Diamonds — Rp20.000)" : " (mis. 1 Bulan — Rp25.000) dan isi stok bila \"Lacak stok\" aktif"} → klik <strong>Buka</strong>. Klik <strong>Coming Soon</strong> untuk menutupnya lagi. Produk tidak bisa dibuka tanpa harga.</span></div>
       <section class="card">${data.length ? table(["Produk", "Kategori", "Status", "Paket", "#Harga mulai", "#Stok", ""], data.map((p) => `<tr><td><span class="row">${logo(p, "sm")}<span><strong>${esc(p.name)}</strong><br><small class="faint mono">${esc(p.slug)}</small></span></span></td><td>${esc(p.category.name)}</td>
         <td><select class="select" style="height:34px;min-width:150px" data-status="${esc(p.id)}" aria-label="Status ${esc(p.name)}">${STATUSES.map((s) => `<option ${s === p.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
         <td>${num(p.packages.length)}</td><td class="num">${p.price_from != null ? rupiah(p.price_from) : '<span class="faint">Belum diatur</span>'}</td><td class="num">${p.track_stock ? num(p.stock_total) : "—"}</td>
         <td class="row" style="gap:.3rem;flex-wrap:nowrap"><button class="btn btn-sm" data-edit="${esc(p.id)}">${icon("edit")} Harga</button>
-          ${p.status !== "AVAILABLE" && p.slug !== "smm-indosmm" ? `<button class="btn btn-sm btn-primary" data-activate="${esc(p.id)}">Aktifkan</button>` : ""}</td></tr>`)) : emptyState("Belum ada produk", "", "package")}</section>`;
+          ${p.slug === "smm-indosmm" ? "" : p.status !== "AVAILABLE" ? `<button class="btn btn-sm btn-primary" data-activate="${esc(p.id)}">Buka</button>` : `<button class="btn btn-sm" data-soon="${esc(p.id)}">Coming Soon</button>`}</td></tr>`)) : emptyState("Belum ada produk", "", "package")}</section>`;
     $$("[data-status]").forEach((s) => s.addEventListener("change", async () => {
       try { await patch(`/api/admin/products/${s.dataset.status}`, { status: s.value }); toast("Status diperbarui", s.value, "success"); }
       catch (e) { toastError(e); load(); }
@@ -151,9 +187,128 @@ async function vProducts(cat) {
       try { await patch(`/api/admin/products/${p.id}`, { status: "AVAILABLE" }); toast(`${p.name} sekarang AVAILABLE`, "Produk bisa dibeli pelanggan.", "success"); load(); }
       catch (e) { setLoading(b, false); toastError(e); }
     }));
+    $$("[data-soon]").forEach((b) => b.addEventListener("click", async () => {
+      setLoading(b, true);
+      try { await patch(`/api/admin/products/${b.dataset.soon}`, { status: "COMING_SOON" }); toast("Status: COMING SOON", "", "success"); load(); }
+      catch (e) { setLoading(b, false); toastError(e); }
+    }));
     $("[data-new]").addEventListener("click", () => productModal(null, load, cat));
   };
-  await load();
+  await load(); every(async () => { if (!$(".modal-backdrop") && !main().contains(document.activeElement)) await load(); }, POLL_STATS_MS);
+}
+
+/* ------------------------------------------------------------------ App Premium & Game Top Up: harga, stok, Coming Soon (real-time) */
+async function vCatalog(cat) {
+  const isApp = cat === "app-premium";
+  const title = isApp ? "App Premium" : "Game Top Up";
+  const openForms = new Set();
+  let data = [];
+  const isBusy = () => !!$(".modal-backdrop") || !!main().querySelector("[data-dirty], .is-loading") ||
+    (main().contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  const setStatus = async (p, status, btn) => {
+    if (status === "AVAILABLE" && !p.packages.some((k) => k.is_active)) {
+      toast("Atur harga dulu", `Tambahkan paket & harga untuk ${p.name}, lalu klik Buka.`, "error");
+      openForms.add(p.id); render(); main().querySelector(`[data-addf="${p.id}"] [name=name]`)?.focus(); return;
+    }
+    setLoading(btn, true);
+    try {
+      await patch(`/api/admin/products/${p.id}`, { status });
+      toast(status === "AVAILABLE" ? `${p.name} dibuka` : `${p.name} jadi Coming Soon`, status === "AVAILABLE" ? "Pelanggan sudah bisa membeli." : "Pelanggan melihat label COMING SOON.", "success");
+      await load(true);
+    } catch (e) { setLoading(btn, false); toastError(e); }
+  };
+  const pkgRow = (p, k) => `<div class="pk-row ${k.is_active ? "" : "inactive"}" data-pk="${esc(k.id)}">
+      <div class="pk-name"><strong>${esc(k.name)}</strong><small class="faint">${esc(k.duration_label || "")}${k.is_active ? "" : " · nonaktif"}</small></div>
+      <div class="pk-price"><span class="pk-rp">Rp</span><input class="input" type="number" min="0" step="1" inputmode="numeric" value="${Math.round(k.price)}" data-orig="${Math.round(k.price)}" data-price-in aria-label="Harga ${esc(k.name)}">
+        <button class="btn btn-sm btn-primary hidden" data-price-save>${icon("check")}<span class="hide-xs">Simpan</span></button></div>
+      ${p.track_stock ? `<div class="pk-stock"><span class="pk-stock-val ${k.stock > 0 ? "" : "empty"}" title="Stok saat ini">${icon("layers")}<strong>${num(k.stock)}</strong></span>
+        <input class="input" type="number" min="1" step="1" inputmode="numeric" placeholder="Jml" data-rs-in aria-label="Jumlah restock ${esc(k.name)}">
+        <button class="btn btn-sm" data-rs-btn>${icon("plus")}<span>Restock</span></button></div>` : `<div class="pk-stock"><span class="faint">Tanpa stok</span></div>`}
+      <label class="switch" title="Paket aktif"><input type="checkbox" data-pk-on ${k.is_active ? "checked" : ""} aria-label="Aktifkan paket ${esc(k.name)}"><span></span></label></div>`;
+  const card = (p) => `<section class="card ap-card" data-p="${esc(p.id)}">
+      <div class="ap-head"><div class="row" style="min-width:0">${logo(p, "sm")}<div class="ap-title"><strong>${esc(p.name)}</strong><span class="row" style="gap:.4rem;flex-wrap:wrap">${badge(p.status)}${p.price_from != null ? `<small class="faint">mulai ${rupiah(p.price_from)}</small>` : '<small class="faint">belum ada harga</small>'}${p.track_stock ? `<small class="faint">· stok ${num(p.stock_total)}</small>` : ""}</span></div></div>
+        <div class="row ap-actions">${p.status !== "AVAILABLE" ? `<button class="btn btn-sm btn-primary" data-open>${icon("zap")} Buka sekarang</button>` : `<button class="btn btn-sm" data-soon>${icon("clock")} Jadikan Coming Soon</button>`}<button class="btn btn-sm btn-ghost" data-edit title="Kelola detail produk">${icon("settings")}<span class="hide-xs">Detail</span></button></div></div>
+      ${p.packages.length ? `<div class="pk-list">${p.packages.map((k) => pkgRow(p, k)).join("")}</div>` : `<p class="hint">Belum ada paket. Tambahkan paket & harga agar produk bisa dibuka.</p>`}
+      ${openForms.has(p.id) ? `<form class="inline-form pk-add" data-addf="${esc(p.id)}" novalidate>
+        <div class="field"><label>Nama paket</label><input class="input" name="name" required maxlength="120" placeholder="${isApp ? "1 Bulan" : "86 Diamonds"}"></div>
+        ${isApp ? `<div class="field"><label>Durasi</label><input class="input" name="duration_label" maxlength="60" placeholder="30 hari"></div>` : ""}
+        <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" step="1" required inputmode="numeric" placeholder="${isApp ? "25000" : "20000"}"></div>
+        ${p.track_stock ? `<div class="field"><label>Stok awal</label><input class="input" name="initial_stock" type="number" min="0" value="0" inputmode="numeric"></div>` : ""}
+        <button class="btn btn-primary" type="submit">${icon("plus")} Tambah</button><button class="btn btn-ghost" type="button" data-add-cancel>Batal</button></form>`
+        : `<button class="btn btn-sm btn-ghost" data-add style="justify-self:start">${icon("plus")} Tambah paket & harga</button>`}</section>`;
+  const render = () => {
+    const avail = data.filter((p) => p.status === "AVAILABLE").length, soon = data.filter((p) => p.status === "COMING_SOON").length;
+    const stock = data.filter((p) => p.track_stock).reduce((t, p) => t + (p.stock_total || 0), 0);
+    main().innerHTML = head(title, `Atur harga, ${isApp ? "tambah/restock stok, " : ""}dan buka/tutup Coming Soon. Perubahan langsung tampil di toko.`,
+      `<button class="btn" data-bulk="AVAILABLE">${icon("zap")} Buka semua</button><button class="btn" data-bulk="COMING_SOON">${icon("clock")} Coming Soon semua</button><button class="btn btn-primary" data-new>${icon("plus")} Produk baru</button>`) +
+      `<div class="ap-summary"><span class="live-dot"><span class="dot"></span>Live</span><span><strong>${num(avail)}</strong> dibuka</span><span><strong>${num(soon)}</strong> coming soon</span>${isApp ? `<span><strong>${num(stock)}</strong> total stok</span>` : ""}<span class="faint">diperbarui ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span></div>
+      ${data.length ? `<div class="ap-grid">${data.map(card).join("")}</div>` : emptyState("Belum ada produk", "Klik Produk baru untuk menambahkan.", isApp ? "app" : "game")}`;
+    main().querySelectorAll(".reveal").forEach((el) => el.classList.add("in"));
+    bind();
+  };
+  const bind = () => {
+    $("[data-new]").addEventListener("click", () => productModal(null, () => load(true), cat));
+    $$("[data-bulk]").forEach((b) => b.addEventListener("click", async () => {
+      const st = b.dataset.bulk;
+      if (!(await confirmDialog(st === "AVAILABLE" ? `Buka semua ${title}?` : `Jadikan semua ${title} Coming Soon?`,
+        st === "AVAILABLE" ? "Semua produk yang sudah punya harga akan bisa dibeli pelanggan. Produk tanpa harga dilewati." : "Pelanggan tidak bisa membeli produk di kategori ini sampai dibuka lagi.", "Lanjutkan", st !== "AVAILABLE"))) return;
+      setLoading(b, true);
+      try {
+        const { data: r } = await post("/api/admin/products/bulk-status", { category: cat, status: st });
+        toast(`${num(r.updated.length)} produk diperbarui`, r.skipped.length ? `Dilewati (belum ada harga): ${r.skipped.join(", ")}` : "", r.skipped.length ? "info" : "success");
+        await load(true);
+      } catch (e) { setLoading(b, false); toastError(e); }
+    }));
+    $$(".ap-card").forEach((el) => {
+      const p = data.find((x) => x.id === el.dataset.p);
+      el.querySelector("[data-open]")?.addEventListener("click", (e) => setStatus(p, "AVAILABLE", e.currentTarget));
+      el.querySelector("[data-soon]")?.addEventListener("click", (e) => setStatus(p, "COMING_SOON", e.currentTarget));
+      el.querySelector("[data-edit]").addEventListener("click", () => productModal(p, () => load(true)));
+      el.querySelector("[data-add]")?.addEventListener("click", () => { openForms.add(p.id); render(); main().querySelector(`[data-addf="${p.id}"] [name=name]`)?.focus(); });
+      el.querySelector("[data-add-cancel]")?.addEventListener("click", () => { openForms.delete(p.id); render(); });
+      el.querySelector("[data-addf]")?.addEventListener("submit", async (e) => {
+        e.preventDefault(); const fm = e.target; if (!fm.reportValidity()) return; const b = fm.querySelector("[type=submit]"); setLoading(b, true);
+        try {
+          await post(`/api/admin/products/${p.id}/packages`, { name: fm.name.value.trim(), duration_label: fm.duration_label?.value.trim() || null, price: fm.price.value,
+            pricing_mode: "FIXED", min_qty: 1, max_qty: 1, initial_stock: Number(fm.initial_stock?.value || 0) });
+          openForms.delete(p.id); toast("Paket ditambahkan", `${fm.name.value.trim()} — ${rupiah(fm.price.value)}`, "success"); await load(true);
+        } catch (err) { setLoading(b, false); toastError(err); }
+      });
+      $$(".pk-row", el).forEach((row) => {
+        const k = p.packages.find((x) => x.id === row.dataset.pk);
+        const pin = row.querySelector("[data-price-in]"), psave = row.querySelector("[data-price-save]");
+        pin.addEventListener("input", () => { const d = pin.value !== pin.dataset.orig && pin.value !== ""; psave.classList.toggle("hidden", !d); d ? pin.setAttribute("data-dirty", "") : pin.removeAttribute("data-dirty"); });
+        const savePrice = async () => {
+          if (!pin.hasAttribute("data-dirty")) return; setLoading(psave, true);
+          try { await patch(`/api/admin/packages/${k.id}`, { price: pin.value }); pin.removeAttribute("data-dirty"); toast("Harga diperbarui", `${p.name} · ${k.name}: ${rupiah(pin.value)}`, "success"); await load(true); }
+          catch (err) { setLoading(psave, false); toastError(err); }
+        };
+        psave.addEventListener("click", savePrice);
+        pin.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); savePrice(); } if (e.key === "Escape") { pin.value = pin.dataset.orig; pin.dispatchEvent(new Event("input")); pin.blur(); } });
+        const rin = row.querySelector("[data-rs-in]"), rbtn = row.querySelector("[data-rs-btn]");
+        rin?.addEventListener("input", () => (rin.value ? rin.setAttribute("data-dirty", "") : rin.removeAttribute("data-dirty")));
+        const restock = async () => {
+          const qty = Number(rin.value); if (!qty || qty < 1) { toast("Isi jumlah restock", "Minimal 1.", "error"); rin.focus(); return; }
+          setLoading(rbtn, true);
+          try { const { data: r } = await post(`/api/admin/stock/${k.id}`, { action: "ADD", quantity: qty, note: `Restock cepat ${title}: +${qty}` }); rin.removeAttribute("data-dirty"); toast("Stok ditambah", `${p.name} · ${k.name}: stok sekarang ${num(r.stock)}`, "success"); await load(true); }
+          catch (err) { setLoading(rbtn, false); toastError(err); }
+        };
+        rbtn?.addEventListener("click", restock);
+        rin?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); restock(); } });
+        row.querySelector("[data-pk-on]").addEventListener("change", async (e) => {
+          try { await patch(`/api/admin/packages/${k.id}`, { is_active: e.target.checked }); toast(e.target.checked ? "Paket diaktifkan" : "Paket dinonaktifkan", k.name, "success"); await load(true); }
+          catch (err) { e.target.checked = !e.target.checked; toastError(err); }
+        });
+      });
+    });
+  };
+  const load = async (force) => {
+    if (!force && isBusy()) return;
+    const r = await get(`/api/admin/products?category=${cat}`); data = r.data;
+    if (!force && isBusy()) return;
+    const y = scrollY; render(); scrollTo(0, y);
+  };
+  await load(true); every(() => load(false), POLL_STATS_MS);
 }
 
 function productModal(p, reload, cat, focusPkg = false) {
@@ -246,7 +401,7 @@ function productModal(p, reload, cat, focusPkg = false) {
 async function vRestock() {
   const [{ data: prods }, { data: moves }] = await Promise.all([get("/api/admin/products"), get("/api/admin/stock/movements?limit=50")]);
   const tracked = prods.filter((p) => p.track_stock && p.packages.length);
-  main().innerHTML = head("Restock", "Setiap perubahan stok tercatat di stock_movements (produk, jumlah, waktu, admin, catatan).") +
+  main().innerHTML = head("Restock", "Setiap perubahan stok tercatat di stock_movements (produk, jumlah, waktu, admin, catatan). Diperbarui otomatis.", `<a class="btn" href="#app-premium">${icon("app")} Restock cepat App Premium</a>`) +
     `<section class="card stack"><h3 class="h3">Ubah stok</h3>${tracked.length ? `<form id="rs" class="inline-form" novalidate>
       <div class="field" style="min-width:240px"><label>Paket</label><select class="select" name="pkg" required>${tracked.map((p) => `<optgroup label="${esc(p.name)}">${p.packages.map((k) => `<option value="${esc(k.id)}">${esc(p.name)} — ${esc(k.name)} (stok ${k.stock})</option>`).join("")}</optgroup>`).join("")}</select></div>
       <div class="field"><label>Aksi</label><select class="select" name="action"><option value="ADD">Tambah (restock)</option><option value="REDUCE">Kurangi</option><option value="SET">Set ke nilai</option></select></div>
@@ -259,7 +414,16 @@ async function vRestock() {
     try { const { data } = await post(`/api/admin/stock/${f.pkg.value}`, { action: f.action.value, quantity: Number(f.quantity.value), note: f.note.value.trim() }); toast("Stok diperbarui", `Stok sekarang ${data.stock}`, "success"); vRestock(); }
     catch (err) { setLoading(b, false); toastError(err); }
   });
+  // Real-time: muat ulang stok & riwayat berkala selama admin tidak sedang mengisi form
+  clearInterval(restockTimer);
+  restockTimer = setInterval(() => {
+    if (document.hidden || !location.hash.startsWith("#restock")) return;
+    if ($(".modal-backdrop") || main().contains(document.activeElement) || ($("#rs") && ($("#rs").quantity.value || $("#rs").note.value))) return;
+    vRestock().catch(() => {});
+  }, POLL_STATS_MS);
+  timers.push(restockTimer);
 }
+let restockTimer = null;
 
 /* ------------------------------------------------------------------ transaksi */
 async function vOrders() {
@@ -426,19 +590,34 @@ async function vStats() {
 
 /* ------------------------------------------------------------------ maintenance */
 async function vMaintenance() {
-  const { data: m } = await get("/api/admin/maintenance");
-  main().innerHTML = head("Maintenance", "Saat ON, backend menolak transaksi & akses pelanggan (HTTP 503). Admin tetap bisa masuk. Halaman pelanggan berpindah otomatis via polling status.") +
-    `<section class="card stack"><div class="row-between"><div><strong>Mode maintenance</strong><p class="hint">Status saat ini: <strong>${m.enabled ? "ON" : "OFF"}</strong></p></div><label class="switch"><input type="checkbox" id="mt" ${m.enabled ? "checked" : ""}><span></span></label></div>
-      <div class="field"><label for="mt-msg">Pesan untuk pelanggan</label><textarea class="textarea" id="mt-msg" maxlength="500" placeholder="Kami sedang meningkatkan sistem. Kembali sekitar pukul 22.00 WITA.">${esc(m.message || "")}</textarea></div>
-      <button class="btn btn-primary" data-save style="justify-self:start">Simpan</button></section>
-    <section class="card stack"><h3 class="h3">Riwayat</h3>${m.logs.length ? table(["Waktu", "Status", "Pesan", "Admin"], m.logs.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${statusBadge(l.enabled, "ON", "OFF")}</td><td style="white-space:normal">${esc(l.message || "")}</td><td>${esc(l.admin || "-")}</td></tr>`)) : '<p class="muted">Belum ada perubahan.</p>'}</section>`;
-  $("[data-save]").addEventListener("click", async (e) => {
-    const on = $("#mt").checked;
-    if (on && !(await confirmDialog("Aktifkan maintenance?", "Pelanggan akan dialihkan ke halaman maintenance dan transaksi baru ditolak.", "Aktifkan", true))) return;
-    setLoading(e.target, true);
-    try { await post("/api/admin/maintenance", { enabled: on, message: $("#mt-msg").value.trim() || null }); toast(`Maintenance ${on ? "ON" : "OFF"}`, "", "success"); vMaintenance(); }
-    catch (err) { setLoading(e.target, false); toastError(err); }
-  });
+  const render = async () => {
+    const { data: m } = await get("/api/admin/maintenance");
+    const editing = document.activeElement?.id === "mt-msg";
+    const msgVal = editing ? $("#mt-msg").value : (m.message || "");
+    main().innerHTML = head("Maintenance", "Tombol di bawah (dan di bagian atas setiap halaman admin) langsung berlaku tanpa perlu menyimpan. Pelanggan dialihkan otomatis dalam beberapa detik.") +
+      `<section class="card stack"><div class="row-between wrap"><div class="stack-sm"><strong>Mode maintenance</strong><span data-mt-state></span></div>
+        <label class="switch switch-lg"><input type="checkbox" data-mt-main ${m.enabled ? "checked" : ""} aria-label="Mode maintenance"><span></span></label></div>
+        <div class="row wrap" style="gap:.5rem"><button class="btn ${m.enabled ? "" : "btn-danger"}" data-mt-on ${m.enabled ? "disabled" : ""}>${icon("wrench")} Aktifkan sekarang</button><button class="btn ${m.enabled ? "btn-primary" : ""}" data-mt-off ${m.enabled ? "" : "disabled"}>${icon("checkCircle")} Matikan sekarang</button></div>
+        <div class="field"><label for="mt-msg">Pesan untuk pelanggan</label><textarea class="textarea" id="mt-msg" maxlength="500" placeholder="Kami sedang meningkatkan sistem. Kembali sekitar pukul 22.00 WITA.">${esc(msgVal)}</textarea></div>
+        <button class="btn" data-save-msg style="justify-self:start">Simpan pesan</button>
+        <p class="hint">Status disinkronkan real-time setiap 5 detik.</p></section>
+      <section class="card stack"><h3 class="h3">Riwayat</h3>${m.logs.length ? table(["Waktu", "Status", "Pesan", "Admin"], m.logs.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${statusBadge(l.enabled, "ON", "OFF")}</td><td style="white-space:normal">${esc(l.message || "")}</td><td>${esc(l.admin || "-")}</td></tr>`)) : '<p class="muted">Belum ada perubahan.</p>'}</section>`;
+    applyMaintenanceUI(m); observeReveal(main());
+    const msg = () => $("#mt-msg").value.trim();
+    $("[data-mt-main]").addEventListener("change", async (e) => { const on = e.currentTarget.checked; e.currentTarget.checked = !on; await toggleMaintenance(on, msg()); });
+    $("[data-mt-on]").addEventListener("click", () => toggleMaintenance(true, msg()));
+    $("[data-mt-off]").addEventListener("click", () => toggleMaintenance(false, msg()));
+    $("[data-save-msg]").addEventListener("click", async (e) => {
+      setLoading(e.currentTarget, true);
+      try { const { data } = await post("/api/admin/maintenance", { enabled: !!mtState?.enabled, message: msg() || null }); applyMaintenanceUI(data); toast("Pesan disimpan", "", "success"); render(); }
+      catch (err) { setLoading(e.currentTarget, false); toastError(err); }
+    });
+  };
+  await render();
+  const onChange = () => { if (location.hash.startsWith("#maintenance")) render().catch(() => {}); };
+  addEventListener("ayaka:mt-changed", onChange);
+  const off = () => { removeEventListener("ayaka:mt-changed", onChange); removeEventListener("hashchange", off); };
+  addEventListener("hashchange", off);
 }
 
 /* ------------------------------------------------------------------ API management */

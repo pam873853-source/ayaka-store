@@ -17,7 +17,7 @@ from middleware import AppError, client_ip, ok
 from models import (AdminLog, ApiKey, ApiUsageLog, MaintenanceLog, Order, Product, ProductCategory, ProductPackage,
                     ProductStock, Provider, ProviderService, Role, StockMovement, Transaction, TransactionLog, User,
                     UserRole)
-from schemas import (WhatsappSettingsIn, ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
+from schemas import (WhatsappSettingsIn, BulkStatusIn, ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
                      ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockIn, StoreSettingsIn, UserPatch)
 from security import clean_text
 from services import (ProviderError, _ledger, admin_overview, audit, change_stock, get_adapter, get_setting,
@@ -73,6 +73,27 @@ def create_product(body: ProductIn, request: Request, db: Session = Depends(get_
     db.commit()
     db.refresh(p)
     return ok(ser_product(p, admin=True))
+
+
+@router.post("/products/bulk-status")
+def bulk_status(body: BulkStatusIn, request: Request, db: Session = Depends(get_db),
+                cu: CurrentUser = Depends(admin_perm("products.manage"))):
+    """Buka (AVAILABLE) atau tutup (COMING_SOON) semua produk satu kategori sekaligus.
+    Produk tanpa paket aktif tidak dibuka agar tidak tampil tersedia tanpa harga."""
+    rows = list(db.scalars(select(Product).join(ProductCategory).where(ProductCategory.slug == body.category)).unique())
+    updated, skipped = [], []
+    for p in rows:
+        if p.status == body.status or p.status == "DISABLED" or p.slug == "smm-indosmm":
+            continue
+        if body.status == "AVAILABLE" and not any(k.is_active for k in p.packages):
+            skipped.append(p.name)
+            continue
+        p.status = body.status
+        updated.append(p.name)
+    audit(db, cu.id, "product.bulk_status", "category", body.category,
+          {"status": body.status, "updated": updated, "skipped": skipped}, client_ip(request))
+    db.commit()
+    return ok({"updated": updated, "skipped": skipped})
 
 
 def _product(db: Session, pid: uuid.UUID) -> Product:

@@ -671,3 +671,65 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .pw-toggle:hover { color: var(--text); background: var(--card-2); }
 .pw-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .pw-toggle svg { width: 18px; height: 18px; }
+
+/* =====================================================================
+   PANEL ADMIN — topbar rapi, sidebar drawer, maintenance real-time, kartu harga/stok
+   ===================================================================== */
+.admin-topbar { gap: .6rem; padding: 0 clamp(.75rem, 3vw, 1.5rem); }
+.admin-topbar .tb-left { min-width: 0; flex: 1 1 auto; gap: .5rem; }
+.admin-topbar .tb-right { flex: none; gap: .5rem; }
+.admin-topbar .tb-title { min-width: 0; font-size: 1rem; font-weight: 650; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-quick { display: inline-flex; align-items: center; gap: .55rem; height: 38px; padding: 0 .35rem 0 .7rem; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--card); cursor: pointer; user-select: none; }
+.mt-quick-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.mt-quick-label svg { width: 15px; height: 15px; }
+.mt-quick-label strong { color: var(--text); font-size: .74rem; letter-spacing: .04em; }
+.mt-quick.on { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+.mt-quick.on .mt-quick-label strong { color: var(--warn); }
+.mt-quick.on .switch input:checked + span { background: var(--warn); }
+@media (max-width: 479px) { .mt-quick-label > span { display: none; } .mt-quick { padding-left: .55rem; } }
+.mt-banner { display: flex; align-items: center; gap: .55rem; margin: .75rem clamp(1rem, 3vw, 2rem) 0; padding: .65rem .9rem; border-radius: var(--r-sm); font-size: .85rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); background: color-mix(in srgb, var(--warn) 10%, var(--bg)); color: var(--text); }
+.mt-banner svg { width: 16px; height: 16px; flex: none; color: var(--warn); }
+.switch-lg { transform: scale(1.15); transform-origin: right center; }
+.admin-shell .sb-nav { overscroll-behavior: contain; }
+.admin-shell .sidebar .brand-text { white-space: nowrap; }
+@media (max-width: 899px) { .admin-shell .content { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); } }
+
+/* ringkasan live */
+.ap-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; font-size: .85rem; color: var(--muted); }
+.ap-summary strong { color: var(--text); }
+.live-dot { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; color: var(--ok); }
+.live-dot .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: live-pulse 1.8s infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .live-dot .dot { animation: none; } }
+
+/* kartu produk App Premium / Game Top Up */
+.ap-grid { display: grid; gap: 1rem; }
+.ap-card { display: grid; gap: .9rem; }
+.ap-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.ap-title { display: grid; gap: .3rem; min-width: 0; }
+.ap-title > strong { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-actions { gap: .4rem; flex-wrap: wrap; }
+.pk-list { display: grid; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+.pk-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1.5fr) auto; align-items: center; gap: .6rem .9rem; padding: .7rem .85rem; background: var(--bg); }
+.pk-row + .pk-row { border-top: 1px solid var(--border); }
+.pk-row.inactive { opacity: .6; }
+.pk-name { display: grid; gap: .1rem; min-width: 0; }
+.pk-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .92rem; }
+.pk-price, .pk-stock { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.pk-price .input, .pk-stock .input { height: 36px; min-width: 0; }
+.pk-price .input { flex: 1 1 110px; max-width: 160px; font-variant-numeric: tabular-nums; }
+.pk-stock .input { width: 72px; flex: none; }
+.pk-rp { font-size: .8rem; color: var(--muted); }
+.pk-stock-val { display: inline-flex; align-items: center; gap: .3rem; min-width: 52px; font-variant-numeric: tabular-nums; }
+.pk-stock-val svg { width: 15px; height: 15px; color: var(--muted); }
+.pk-stock-val.empty strong { color: var(--bad); }
+.pk-add { padding: .85rem; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); }
+@media (max-width: 760px) {
+  .pk-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pk-name { grid-column: 1; } .pk-row > .switch { grid-column: 2; grid-row: 1; justify-self: end; }
+  .pk-price, .pk-stock { grid-column: 1 / -1; }
+  .pk-price .input { max-width: none; }
+  .ap-actions { width: 100%; } .ap-actions .btn { flex: 1 1 auto; }
+}
+@media (max-width: 600px) { .admin-shell .page-head > .row { gap: .45rem; } .admin-shell .page-head > .row .btn { height: 38px; padding: 0 .8rem; font-size: .85rem; } }

@@ -209,6 +209,11 @@ class PackageIn(Strict):
     initial_stock: int = Field(default=0, ge=0, le=1_000_000)
 
 
+class BulkStatusIn(Strict):
+    category: Literal["app-premium", "game-topup"]
+    status: Literal["AVAILABLE", "COMING_SOON"]
+
+
 class PackagePatch(Strict):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
