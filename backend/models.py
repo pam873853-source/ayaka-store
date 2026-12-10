@@ -194,6 +194,22 @@ class StockMovement(Base):
     created_at: Mapped[datetime] = created()
 
 
+class StockAccount(Base):
+    """Satu unit stok berisi data akun premium yang dikirim otomatis ke pembeli."""
+    __tablename__ = "stock_accounts"
+    id: Mapped[uuid.UUID] = uuid_pk()
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    package_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_packages.id", ondelete="CASCADE"))
+    account: Mapped[str] = mapped_column(Text)
+    generator_url: Mapped[str | None] = mapped_column(Text)
+    extra: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), server_default="AVAILABLE")
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created()
+    sold_at: Mapped[datetime | None] = mapped_column(TS)
+
+
 # ---------------------------------------------------------------- orders
 class Order(Base):
     __tablename__ = "orders"

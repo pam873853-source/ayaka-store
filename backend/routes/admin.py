@@ -3,7 +3,7 @@ provider SMM, maintenance, API key, statistik, pengaturan, audit log."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
@@ -15,12 +15,12 @@ from auth import CurrentUser, admin_perm, require_admin
 from database import get_db
 from middleware import AppError, client_ip, ok
 from models import (AdminLog, ApiKey, ApiUsageLog, MaintenanceLog, Order, Product, ProductCategory, ProductPackage,
-                    ProductStock, Provider, ProviderService, Role, StockMovement, Transaction, TransactionLog, User,
+                    ProductStock, Provider, ProviderService, Role, StockAccount, StockMovement, Transaction, TransactionLog, User,
                     UserRole)
 from schemas import (WhatsappSettingsIn, BulkStatusIn, ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
-                     ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockIn, StoreSettingsIn, UserPatch)
+                     ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockAccountsIn, StockIn, StoreSettingsIn, UserPatch)
 from security import clean_text
-from services import (ProviderError, _ledger, admin_overview, audit, change_stock, get_adapter, get_setting,
+from services import (ProviderError, _ledger, admin_overview, audit, change_stock, ensure_stock_accounts_table, get_adapter, get_setting,
                       lock_user, maintenance_state, rupiah, notify, order_series, put_setting, ser_order, ser_package,
                       ser_product, set_order_status, store_image, sync_provider_order, top_products)
 
@@ -214,6 +214,84 @@ def adjust_stock(pkg_id: uuid.UUID, body: StockIn, request: Request, db: Session
         db.rollback()
         raise
     return ok({"package_id": str(pkg.id), "stock": after})
+
+
+# ================================================================ stok akun premium
+def _ser_account(a: StockAccount, order_number: str | None = None) -> dict:
+    return {"id": str(a.id), "account": a.account, "generator_url": a.generator_url, "extra": a.extra,
+            "status": a.status, "order_id": str(a.order_id) if a.order_id else None, "order_number": order_number,
+            "created_at": a.created_at, "sold_at": a.sold_at}
+
+
+@router.get("/stock/{pkg_id}/accounts")
+def list_stock_accounts(pkg_id: uuid.UUID, db: Session = Depends(get_db),
+                        _: CurrentUser = Depends(admin_perm("stock.manage"))):
+    ensure_stock_accounts_table()
+    pkg = _package(db, pkg_id)
+    rows = db.execute(select(StockAccount, Order.order_number).outerjoin(Order, Order.id == StockAccount.order_id)
+                      .where(StockAccount.package_id == pkg.id, StockAccount.status != "REMOVED")
+                      .order_by(StockAccount.status, StockAccount.created_at).limit(500)).all()
+    stock = db.scalar(select(ProductStock.quantity).where(ProductStock.package_id == pkg.id)) or 0
+    items = [_ser_account(a, on) for a, on in rows]
+    return ok({"package_id": str(pkg.id), "stock": stock, "items": items,
+               "available": sum(1 for i in items if i["status"] == "AVAILABLE"),
+               "sold": sum(1 for i in items if i["status"] == "SOLD")})
+
+
+@router.post("/stock/{pkg_id}/accounts")
+def add_stock_accounts(pkg_id: uuid.UUID, body: StockAccountsIn, request: Request, db: Session = Depends(get_db),
+                       cu: CurrentUser = Depends(admin_perm("stock.manage"))):
+    ensure_stock_accounts_table()
+    pkg = _package(db, pkg_id)
+    try:
+        existing = set(db.scalars(select(StockAccount.account).where(StockAccount.package_id == pkg.id,
+                                                                     StockAccount.status == "AVAILABLE")))
+        added = 0
+        base_ts = datetime.now(timezone.utc)
+        for it in body.items:
+            acc = clean_text(it.account, 500)
+            if not acc or acc in existing:
+                continue
+            url = clean_text(it.generator_url, 1000) if it.generator_url else None
+            if url and not url.lower().startswith(("http://", "https://")):
+                raise AppError("VALIDATION_ERROR", f"Link generator untuk {acc} harus diawali http:// atau https://", 422)
+            db.add(StockAccount(product_id=pkg.product_id, package_id=pkg.id, account=acc, generator_url=url,
+                                extra=clean_text(it.extra, 1000) if it.extra else None, created_by=cu.id,
+                                # urutan jual = urutan tempel (FIFO); beri selisih mikrodetik agar tidak sama
+                                created_at=base_ts + timedelta(microseconds=added)))
+            existing.add(acc)
+            added += 1
+        if not added:
+            raise AppError("VALIDATION_ERROR", "Tidak ada akun baru (semua sudah ada di stok)", 422)
+        after = change_stock(db, pkg, added, "RESTOCK", f"Tambah {added} akun premium", admin_id=cu.id)
+        audit(db, cu.id, "stock.accounts_add", "package", pkg.id, {"added": added, "after": after}, client_ip(request))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return ok({"package_id": str(pkg.id), "added": added, "stock": after})
+
+
+@router.delete("/stock/accounts/{acc_id}")
+def delete_stock_account(acc_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+                         cu: CurrentUser = Depends(admin_perm("stock.manage"))):
+    ensure_stock_accounts_table()
+    try:
+        a = db.scalar(select(StockAccount).where(StockAccount.id == acc_id).with_for_update())
+        if not a or a.status == "REMOVED":
+            raise AppError("NOT_FOUND", "Akun stok tidak ditemukan", 404)
+        if a.status != "AVAILABLE":
+            raise AppError("CONFLICT", "Akun ini sudah terjual dan tidak bisa dihapus", 409)
+        pkg = _package(db, a.package_id)
+        a.status = "REMOVED"
+        st = db.scalar(select(ProductStock.quantity).where(ProductStock.package_id == pkg.id)) or 0
+        after = change_stock(db, pkg, -1, "REDUCE", "Hapus akun premium dari stok", admin_id=cu.id) if st > 0 else st
+        audit(db, cu.id, "stock.accounts_delete", "package", pkg.id, {"account_id": str(a.id)}, client_ip(request))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return ok({"id": str(acc_id), "stock": after})
 
 
 @router.get("/stock/movements")

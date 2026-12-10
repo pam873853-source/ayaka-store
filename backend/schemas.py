@@ -214,6 +214,16 @@ class BulkStatusIn(Strict):
     status: Literal["AVAILABLE", "COMING_SOON"]
 
 
+class StockAccountItem(Strict):
+    account: str = Field(min_length=3, max_length=500)
+    generator_url: str | None = Field(default=None, max_length=1000)
+    extra: str | None = Field(default=None, max_length=1000)
+
+
+class StockAccountsIn(Strict):
+    items: list[StockAccountItem] = Field(min_length=1, max_length=500)
+
+
 class PackagePatch(Strict):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)

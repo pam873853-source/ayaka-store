@@ -6,7 +6,7 @@ import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, fillGameMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
-         toast, toastError } from "./app.js";
+         toast, toastError, linkify } from "./app.js";
 
 const safeNext = (n) => (n && /^[a-z0-9_-]+\.html(\?[\w=&%.\-]*)?$/i.test(n) ? n : null);
 const kpi = (label, value, ic, sub = "") => `<div class="card kpi"><span class="kpi-label">${icon(ic)}${esc(label)}</span><span class="kpi-value">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
@@ -206,7 +206,7 @@ async function openOrder(id, reload) {
     <div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product.name)}</strong><span>${badge(o.status)}</span></div></div>
     <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd><dt>Harga</dt><dd>${rupiah(it.unit_price)}${it.pricing_mode === "PER_1000" ? " / 1.000" : ""}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd>${target}${o.note ? `<dt>Catatan</dt><dd>${esc(o.note)}</dd>` : ""}<dt>Dibuat</dt><dd>${dt(o.created_at)}</dd>${o.completed_at ? `<dt>Selesai</dt><dd>${dt(o.completed_at)}</dd>` : ""}
       ${o.provider ? `<dt>Status provider</dt><dd>${esc(o.provider.status || "-")}${o.provider.remains != null ? ` · sisa ${num(o.provider.remains)}` : ""}</dd>` : ""}</dl>
-    ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail pengiriman dari admin</span><div class="secret-box" style="white-space:pre-wrap">${esc(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin</button></div>` : ""}
+    ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin</button></div>` : ""}
     ${o.failure_reason ? `<div class="notice">${icon("alert")}<span>${esc(o.failure_reason)}</span></div>` : ""}
     <div class="stack-sm"><span class="label">Riwayat status</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("") || '<span class="hint">-</span>'}</div></div></div>`,
     foot: `${o.status === "PENDING" ? '<button class="btn btn-danger" data-cancel>Batalkan pesanan</button>' : ""}<button class="btn" data-close>Tutup</button>` });

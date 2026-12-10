@@ -739,3 +739,7 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .code-copy { position: absolute; top: .4rem; right: .4rem; z-index: 2; background: var(--bg); border: 1px solid var(--border); }
 .code-copy:hover { background: var(--card); }
 .docs .stack > *, .docs .card > * { min-width: 0; max-width: 100%; }
+/* Tombol Akun (stok akun premium) — boleh turun baris di layar sempit */
+.pk-stock { flex-wrap: wrap; }
+.pk-stock [data-acc-btn] { flex: none; }
+@media (max-width: 480px) { .pk-stock [data-acc-btn] { flex: 1 1 100%; justify-content: center; } }

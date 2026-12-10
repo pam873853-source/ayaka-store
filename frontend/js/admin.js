@@ -198,6 +198,78 @@ async function vProducts(cat) {
 }
 
 /* ------------------------------------------------------------------ App Premium & Game Top Up: harga, stok, Coming Soon (real-time) */
+/* Ubah teks tempelan menjadi daftar akun. Mendukung:
+   - baris bergantian: "email" lalu "https://link-generator"
+   - satu baris: "email | https://link"  atau  "email https://link" */
+function parseAccounts(text) {
+  const items = [];
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    const parts = line.split(/\s*\|\s*|\s+/).filter(Boolean);
+    const url = parts.find((x) => /^https?:\/\//i.test(x));
+    const acc = parts.filter((x) => x !== url).join(" ").trim();
+    if (acc) items.push({ account: acc, generator_url: url || null });
+    else if (url) {
+      const last = items[items.length - 1];
+      if (last && !last.generator_url) last.generator_url = url; else items.push({ account: "", generator_url: url, bad: true });
+    }
+  }
+  return items;
+}
+
+function accountsModal(p, k, onChange) {
+  const m = modal({ title: `Stok akun — ${p.name} · ${k.name}`, wide: true, body: `<div class="stack">
+      <p class="hint" style="margin:0">Setiap akun = 1 stok. Saat ada yang beli, akun teratas yang tersedia langsung dikirim ke pembeli beserta link generator email-nya, dan pesanan otomatis <strong>SUCCESS</strong>.</p>
+      <form class="stack-sm" data-acc-form novalidate>
+        <div class="field"><label>Tempel akun (email lalu link generator di baris berikutnya, atau <code>email | link</code> per baris)</label>
+          <textarea class="textarea" name="bulk" rows="7" spellcheck="false" style="font-family:var(--font-mono,monospace);font-size:.85rem" placeholder="akun1@domain.com&#10;https://generator.email/domain.com/akun1&#10;akun2@domain.com&#10;https://generator.email/domain.com/akun2"></textarea></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><small class="faint" data-acc-preview>0 akun terbaca</small>
+          <button class="btn btn-primary" type="submit" data-acc-save>${icon("plus")} Tambah ke stok</button></div>
+      </form>
+      <div data-acc-list><p class="faint">Memuat…</p></div></div>` });
+  const root = m.root, ta = root.querySelector("[name=bulk]"), prev = root.querySelector("[data-acc-preview]");
+  ta.addEventListener("input", () => {
+    const it = parseAccounts(ta.value), bad = it.filter((x) => x.bad).length, ok = it.length - bad;
+    prev.textContent = `${ok} akun terbaca · ${it.filter((x) => !x.bad && x.generator_url).length} dengan link generator${bad ? ` · ${bad} link tanpa email (diabaikan)` : ""}`;
+  });
+  const row = (a) => `<div class="acc-item ${a.status === "SOLD" ? "sold" : ""}" style="display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.6rem .75rem;border:1px solid var(--border);border-radius:10px;flex-wrap:wrap">
+      <div class="stack-sm" style="gap:.15rem;min-width:0;flex:1 1 220px"><strong style="word-break:break-all">${esc(a.account)}</strong>
+        ${a.generator_url ? `<a href="${esc(a.generator_url)}" target="_blank" rel="noopener noreferrer" class="faint" style="word-break:break-all;font-size:.8rem">${esc(a.generator_url)}</a>` : '<small class="faint">Tanpa link generator</small>'}
+        ${a.status === "SOLD" ? `<small class="faint">Terjual${a.order_number ? ` · ${esc(a.order_number)}` : ""}${a.sold_at ? ` · ${esc(dt(a.sold_at))}` : ""}</small>` : ""}</div>
+      <div class="row" style="gap:.4rem">${a.status === "SOLD" ? '<span class="badge success">Terjual</span>' : '<span class="badge available">Tersedia</span>'}
+        ${a.status === "AVAILABLE" ? `<button class="btn btn-sm btn-ghost btn-icon" data-acc-del="${esc(a.id)}" title="Hapus dari stok" aria-label="Hapus">${icon("trash")}</button>` : ""}</div></div>`;
+  const loadList = async () => {
+    const box = root.querySelector("[data-acc-list]");
+    try {
+      const { data: d } = await get(`/api/admin/stock/${k.id}/accounts`);
+      const extra = d.stock - d.available;
+      box.innerHTML = `<div class="row" style="gap:1rem;flex-wrap:wrap;margin-bottom:.6rem"><span><strong>${num(d.available)}</strong> tersedia</span><span><strong>${num(d.sold)}</strong> terjual</span><span class="faint">stok paket: ${num(d.stock)}</span></div>
+        ${extra > 0 ? `<p class="hint" style="margin:0 0 .6rem">${num(extra)} stok angka tidak punya data akun — pembelian dari stok itu tetap PENDING dan dikirim manual.</p>` : ""}
+        ${d.items.length ? `<div class="stack-sm">${d.items.map(row).join("")}</div>` : '<p class="faint">Belum ada akun di stok paket ini.</p>'}`;
+      box.querySelectorAll("[data-acc-del]").forEach((b) => b.addEventListener("click", async () => {
+        if (!(await confirmDialog("Hapus akun dari stok?", "Akun ini tidak akan dikirim ke pembeli dan stok berkurang 1.", "Hapus", true))) return;
+        setLoading(b, true);
+        try { await del(`/api/admin/stock/accounts/${b.dataset.accDel}`); toast("Akun dihapus", "", "success"); await loadList(); onChange?.(); }
+        catch (e) { setLoading(b, false); toastError(e); }
+      }));
+    } catch (e) { box.innerHTML = `<p class="faint">Gagal memuat: ${esc(e.message || "error")}</p>`; }
+  };
+  root.querySelector("[data-acc-form]").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const items = parseAccounts(ta.value).filter((x) => !x.bad).map(({ account, generator_url }) => ({ account, generator_url }));
+    if (!items.length) { toast("Belum ada akun", "Tempel email akun (dan link generator) dulu.", "error"); ta.focus(); return; }
+    const b = root.querySelector("[data-acc-save]"); setLoading(b, true);
+    try {
+      const { data: r } = await post(`/api/admin/stock/${k.id}/accounts`, { items });
+      ta.value = ""; ta.dispatchEvent(new Event("input"));
+      toast(`${num(r.added)} akun ditambahkan`, `${p.name} · ${k.name}: stok sekarang ${num(r.stock)}`, "success");
+      await loadList(); onChange?.();
+    } catch (err) { toastError(err); }
+    finally { setLoading(b, false); }
+  });
+  loadList();
+}
+
 async function vCatalog(cat) {
   const isApp = cat === "app-premium";
   const title = isApp ? "App Premium" : "Game Top Up";
@@ -223,7 +295,7 @@ async function vCatalog(cat) {
         <button class="btn btn-sm btn-primary hidden" data-price-save>${icon("check")}<span class="hide-xs">Simpan</span></button></div>
       ${p.track_stock ? `<div class="pk-stock"><span class="pk-stock-val ${k.stock > 0 ? "" : "empty"}" title="Stok saat ini">${icon("layers")}<strong>${num(k.stock)}</strong></span>
         <input class="input" type="number" min="1" step="1" inputmode="numeric" placeholder="Jml" data-rs-in aria-label="Jumlah restock ${esc(k.name)}">
-        <button class="btn btn-sm" data-rs-btn>${icon("plus")}<span>Restock</span></button></div>` : `<div class="pk-stock"><span class="faint">Tanpa stok</span></div>`}
+        <button class="btn btn-sm" data-rs-btn>${icon("plus")}<span>Restock</span></button>${isApp ? `<button class="btn btn-sm btn-primary" data-acc-btn title="Isi akun premium yang dikirim otomatis ke pembeli">${icon("key")}<span>Akun</span></button>` : ""}</div>` : `<div class="pk-stock"><span class="faint">Tanpa stok</span></div>`}
       <label class="switch" title="Paket aktif"><input type="checkbox" data-pk-on ${k.is_active ? "checked" : ""} aria-label="Aktifkan paket ${esc(k.name)}"><span></span></label></div>`;
   const card = (p) => `<section class="card ap-card" data-p="${esc(p.id)}">
       <div class="ap-head"><div class="row" style="min-width:0">${logo(p, "sm")}<div class="ap-title"><strong>${esc(p.name)}</strong><span class="row" style="gap:.4rem;flex-wrap:wrap">${badge(p.status)}${p.price_from != null ? `<small class="faint">mulai ${rupiah(p.price_from)}</small>` : '<small class="faint">belum ada harga</small>'}${p.track_stock ? `<small class="faint">· stok ${num(p.stock_total)}</small>` : ""}</span></div></div>
@@ -294,6 +366,7 @@ async function vCatalog(cat) {
           catch (err) { setLoading(rbtn, false); toastError(err); }
         };
         rbtn?.addEventListener("click", restock);
+        row.querySelector("[data-acc-btn]")?.addEventListener("click", () => accountsModal(p, k, () => load(true)));
         rin?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); restock(); } });
         row.querySelector("[data-pk-on]").addEventListener("change", async (e) => {
           try { await patch(`/api/admin/packages/${k.id}`, { is_active: e.target.checked }); toast(e.target.checked ? "Paket diaktifkan" : "Paket dinonaktifkan", k.name, "success"); await load(true); }

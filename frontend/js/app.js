@@ -72,6 +72,8 @@ export function ago(v) {
 }
 export const STATUS_LABEL = { AVAILABLE: "AVAILABLE", COMING_SOON: "COMING SOON", OUT_OF_STOCK: "STOK HABIS", DISABLED: "NONAKTIF",
   PENDING: "PENDING", PROCESSING: "PROCESSING", SUCCESS: "SUCCESS", FAILED: "FAILED", CANCELLED: "CANCELLED" };
+/* Escape lalu ubah URL http(s) menjadi link yang bisa diklik (aman: teks di-escape lebih dulu). */
+export const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<>"']+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">${u}</a>`);
 export const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase())}">${esc(STATUS_LABEL[s] || s)}</span>`;
 export function initials(name) { return esc(String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()); }
 

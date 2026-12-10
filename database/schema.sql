@@ -647,6 +647,26 @@ INSERT INTO providers (name, adapter, api_url, api_key_env, is_active)
 VALUES ('IndoSMM', 'smm_v2', 'https://indosmm.id/api/v2', 'INDOSMM_API_KEY', true)
 ON CONFLICT (name) DO NOTHING;
 
+-- =====================================================================
+-- stock_accounts  (isi stok akun premium: email akun + link generator email).
+-- Saat pelanggan membeli, akun AVAILABLE tertua otomatis dikirim & pesanan langsung SUCCESS.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS stock_accounts (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id     uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  package_id     uuid NOT NULL REFERENCES product_packages(id) ON DELETE CASCADE,
+  account        text NOT NULL,
+  generator_url  text,
+  extra          text,
+  status         varchar(12) NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','SOLD','REMOVED')),
+  order_id       uuid REFERENCES orders(id) ON DELETE SET NULL,
+  created_by     uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  sold_at        timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_stock_accounts_pkg ON stock_accounts (package_id, status, created_at);
+CREATE INDEX IF NOT EXISTS ix_stock_accounts_order ON stock_accounts (order_id);
+
 -- Pengaturan sistem
 INSERT INTO system_settings (key, value) VALUES
   ('maintenance', '{"enabled": false, "message": "Kami sedang melakukan pemeliharaan sistem. Silakan kembali beberapa saat lagi."}'::jsonb),

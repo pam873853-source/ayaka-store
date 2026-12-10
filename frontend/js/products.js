@@ -3,7 +3,7 @@ import { get, post } from "./api.js";
 import { POLL_PRODUCT_MS } from "./config.js";
 import { currentSession, loadSession } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
-         setLoading, showFieldErrors, skeletonCards, toast, toastError, dt } from "./app.js";
+         setLoading, showFieldErrors, skeletonCards, toast, toastError, dt, linkify, copyText } from "./app.js";
 
 const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm" };
 
@@ -105,7 +105,7 @@ const EXTRA = {
     points: ["Ekspor video tanpa watermark", "Akses seluruh efek & preset premium", "Keyframe, masking, dan blending lanjutan",
       "Ekspor kualitas tinggi hingga 4K (tergantung perangkat)", "Pengiriman akun diproses admin dan tercatat di riwayat pesanan"],
     steps: ["Pilih paket & isi email tujuan", "Konfirmasi pesanan — saldo hanya dipotong setelah validasi stok & saldo berhasil",
-      "Pesanan berstatus PENDING lalu diproses admin", "Detail akses dikirim di halaman Riwayat Transaksi saat status SUCCESS"],
+      "Akun langsung dikirim otomatis bila stok akun tersedia (selain itu PENDING & diproses admin)", "Detail akses tersimpan di halaman Riwayat Transaksi"],
   },
 };
 
@@ -200,10 +200,13 @@ export async function initProductDetail() {
           const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem });
           m.close();
           await loadSession(true); refreshBalance(currentSession().user.balance);
-          modal({ title: "Pesanan dibuat", body: `<div class="stack"><div class="row">${badge(order.status)}<span class="mono">${esc(order.order_number)}</span></div>
-            <p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. ${order.status === "PENDING" ? "Admin akan memproses dan mengonfirmasi pesanan Anda." : order.status === "PROCESSING" ? "Pesanan diteruskan ke provider." : ""} Pantau perubahan status di Riwayat Transaksi.</p>
+          const done = modal({ title: order.delivery_note ? "Pembelian berhasil" : "Pesanan dibuat", body: `<div class="stack"><div class="row">${badge(order.status)}<span class="mono">${esc(order.order_number)}</span></div>
+            ${order.delivery_note ? `<p class="muted">Akun premium Anda sudah dikirim. Simpan detail di bawah ini (juga tersimpan di Riwayat Transaksi).</p>
+            <div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(order.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button>`
+            : `<p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. ${order.status === "PENDING" ? "Admin akan memproses dan mengonfirmasi pesanan Anda." : order.status === "PROCESSING" ? "Pesanan diteruskan ke provider." : ""} Pantau perubahan status di Riwayat Transaksi.</p>`}
             <dl class="kv"><dt>Total dibayar</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
-            foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">Lihat status</a>` });
+            foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">${order.delivery_note ? "Riwayat Transaksi" : "Lihat status"}</a>` });
+          done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(order.delivery_note));
           product = await fetchProduct(); renderPanel(); loadHistory();
         } catch (err) { setLoading(btn, false); m.close(); showFieldErrors(form, err); toastError(err); if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
       });

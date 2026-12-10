@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from config import get_settings
 from middleware import AppError
 from models import (AdminLog, MediaFile, Notification, Order, OrderItem, Product, ProductCategory, ProductPackage,
-                    ProductStock, Provider, ProviderOrder, ProviderService, StockMovement, SystemSetting, Transaction,
+                    ProductStock, Provider, ProviderOrder, ProviderService, StockAccount, StockMovement, SystemSetting, Transaction,
                     TransactionLog, User)
 from security import clean_text
 
@@ -193,6 +193,66 @@ def change_stock(db: Session, package: ProductPackage, delta: int, mtype: str, n
     return after
 
 
+# =================================================================== stok akun premium (auto delivery)
+STOCK_ACCOUNTS_DDL = """CREATE TABLE IF NOT EXISTS stock_accounts (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id     uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  package_id     uuid NOT NULL REFERENCES product_packages(id) ON DELETE CASCADE,
+  account        text NOT NULL,
+  generator_url  text,
+  extra          text,
+  status         varchar(12) NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','SOLD','REMOVED')),
+  order_id       uuid REFERENCES orders(id) ON DELETE SET NULL,
+  created_by     uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  sold_at        timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_stock_accounts_pkg ON stock_accounts (package_id, status, created_at);
+CREATE INDEX IF NOT EXISTS ix_stock_accounts_order ON stock_accounts (order_id);"""
+_accounts_ready = False
+
+
+def ensure_stock_accounts_table() -> None:
+    """Membuat tabel stock_accounts bila belum ada (agar tidak perlu menjalankan ulang schema.sql manual)."""
+    global _accounts_ready
+    if _accounts_ready:
+        return
+    from database import engine
+    with engine.begin() as conn:
+        for stmt in [x.strip() for x in STOCK_ACCOUNTS_DDL.split(";") if x.strip()]:
+            conn.execute(text(stmt))
+    _accounts_ready = True
+
+
+def format_delivery(product: Product, pkg: ProductPackage, accounts: list[StockAccount]) -> str:
+    lines = [f"{product.name} — {pkg.name}", ""]
+    for i, a in enumerate(accounts, 1):
+        if len(accounts) > 1:
+            lines.append(f"Akun {i}")
+        lines.append(f"Email akun: {a.account}")
+        if a.generator_url:
+            lines.append(f"Generator email: {a.generator_url}")
+        if a.extra:
+            lines.append(a.extra)
+        lines.append("")
+    if any(a.generator_url for a in accounts):
+        lines.append("Login memakai email di atas, lalu buka link Generator email untuk melihat kode/link verifikasi yang masuk.")
+    return "\n".join(lines).strip()
+
+
+def take_stock_accounts(db: Session, pkg: ProductPackage, quantity: int, order: Order) -> list[StockAccount]:
+    """Ambil akun AVAILABLE tertua (FOR UPDATE SKIP LOCKED agar dua pembeli tidak mendapat akun yang sama)."""
+    accs = list(db.scalars(select(StockAccount)
+                           .where(StockAccount.package_id == pkg.id, StockAccount.status == "AVAILABLE")
+                           .order_by(StockAccount.created_at, StockAccount.id).limit(quantity)
+                           .with_for_update(skip_locked=True)))
+    if len(accs) < quantity:
+        return []
+    for a in accs:
+        a.status, a.order_id, a.sold_at = "SOLD", order.id, now()
+    return accs
+
+
 # =================================================================== pesanan
 def compute_total(pkg: ProductPackage, qty: int) -> Decimal:
     price = Decimal(pkg.price)
@@ -261,6 +321,13 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
         if not provider.is_active:
             raise AppError("PROVIDER_INACTIVE", "Provider layanan sedang tidak aktif", 503)
 
+    auto_accounts = product.track_stock and product.fulfillment == "MANUAL"
+    if auto_accounts:
+        try:
+            ensure_stock_accounts_table()
+        except Exception:
+            auto_accounts = False
+
     try:
         user = lock_user(db, user_id)
         if not user.is_active:
@@ -283,8 +350,18 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
         _ledger(db, user, -total, "PURCHASE", order.id, f"Pembelian {product.name} — {pkg.name}")
         db.add(TransactionLog(order_id=order.id, from_status=None, to_status="PENDING", actor_id=user.id,
                               actor_type="API" if source == "API" else "USER", message="Pesanan dibuat, saldo ditahan"))
-        notify(db, user.id, f"Pesanan {order.order_number} dibuat",
-               f"{product.name} — {pkg.name}. Status: PENDING (menunggu diproses).", f"/transactions.html?order={order.id}")
+        accs = take_stock_accounts(db, pkg, quantity, order) if auto_accounts else []
+        if accs:
+            # Akun premium tersedia di stok → langsung dikirim, pesanan SUCCESS tanpa menunggu admin
+            order.status, order.completed_at = "SUCCESS", now()
+            order.delivery_note = format_delivery(product, pkg, accs)
+            db.add(TransactionLog(order_id=order.id, from_status="PENDING", to_status="SUCCESS", actor_id=None,
+                                  actor_type="SYSTEM", message="Akun premium dikirim otomatis dari stok"))
+            notify(db, user.id, f"Pesanan {order.order_number} berhasil",
+                   f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.", f"/transactions.html?order={order.id}")
+        else:
+            notify(db, user.id, f"Pesanan {order.order_number} dibuat",
+                   f"{product.name} — {pkg.name}. Status: PENDING (menunggu diproses).", f"/transactions.html?order={order.id}")
         db.commit()
     except Exception:
         db.rollback()
