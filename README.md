@@ -76,6 +76,8 @@ Salin `.env.example` dan isi nilainya (di Vercel: Project → Settings → Envir
 | `S3_*` | disarankan | Object storage untuk avatar & logo |
 | `INDOSMM_API_KEY` | untuk SMM | API key IndoSMM. Kosong = SMM Panel tidak menampilkan layanan apa pun |
 | `INDOSMM_API_URL` | – | Default `https://indosmm.id/api/v2` |
+| `INDOSMM_USERNAME` | untuk total belanja | Username login indosmm.id. Dipakai server untuk membaca "Total belanja" langsung dari dashboard IndoSMM |
+| `INDOSMM_PASSWORD` | untuk total belanja | Password login indosmm.id (hanya disimpan sebagai environment variable server) |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | disarankan | Cloudflare Turnstile. Kosong = verifikasi nonaktif |
 | `HUMAN_VERIFICATION_TTL_HOURS` | – | Masa berlaku verifikasi awal (default 12 jam) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | – | Login dengan GitHub. Kosong = tombol GitHub disembunyikan |

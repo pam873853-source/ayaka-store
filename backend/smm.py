@@ -504,6 +504,17 @@ def provider_summary(db: Session) -> dict:
                count(*) AS total
         FROM provider_orders po WHERE po.external_order_id IS NOT NULL""").bindparams(
         bindparam("act", expanding=True)), {"act": list(_ACTIVE_PROVIDER)}).mappings().one()
-    out.update(total_spent=float(row["spent"]), active_orders=int(row["active"]), total_orders=int(row["total"]),
+    out.update(total_spent=float(row["spent"]), spent_source="toko", active_orders=int(row["active"]), total_orders=int(row["total"]),
                currency=(out["balance"] or {}).get("currency", "IDR"))
+    # Total belanja asli dari dashboard IndoSMM (bila INDOSMM_USERNAME/PASSWORD diisi)
+    import indosmm_web
+    try:
+        web = indosmm_web.account_stats(db)
+    except Exception as exc:
+        log.warning("Dashboard IndoSMM gagal dibaca: %s", exc); web = None
+    if web and web.get("total_spent") is not None:
+        out.update(total_spent=web["total_spent"], spent_source="indosmm")
+    if out["balance"] is None and web and web.get("balance") is not None:
+        out["balance"] = {"amount": web["balance"], "currency": "IDR"}; out["balance_error"] = None
+    out["web_configured"] = indosmm_web.configured()
     return out

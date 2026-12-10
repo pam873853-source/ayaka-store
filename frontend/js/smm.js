@@ -1,6 +1,6 @@
 // Halaman SMM Panel: semua layanan IndoSMM (real-time dari backend), saldo & total belanja live, pemesanan.
 import { get, post } from "./api.js";
-import { currentSession, isAdmin } from "./auth.js";
+import { currentSession } from "./auth.js";
 import { $, $$, ago, badge, dt, emptyState, esc, icon, modal, num, refreshBalance, rupiah, setLoading, showFieldErrors, toast, toastError } from "./app.js";
 
 const PER_PAGE = 50;
@@ -16,17 +16,10 @@ export async function initSmm() {
   root.innerHTML = `
     <div class="page-head reveal"><div><h2>SMM Panel</h2><p>Semua layanan media sosial dari IndoSMM, disinkronkan otomatis secara berkala.</p></div>
       <div class="row wrap"><span class="hint" data-sync-info></span></div></div>
-    ${s && isAdmin() ? `<section class="card stack reveal smm-provider" aria-label="Akun IndoSMM">
-      <div class="row-between wrap"><h3 class="h3">${icon("server")} Akun IndoSMM</h3><span class="faint live-dot" data-pv-at>Menghubungkan ke IndoSMM…</span></div>
-      <div class="smm-stats">
-        <div class="card-sub stat"><span class="hint">Saldo IndoSMM</span><strong class="stat-value" data-pv-balance>—</strong><span class="faint">Langsung dari API IndoSMM</span></div>
-        <div class="card-sub stat"><span class="hint">Total belanja di IndoSMM</span><strong class="stat-value" data-pv-spent>—</strong><span class="faint" data-pv-orders>Biaya yang ditagih IndoSMM</span></div>
-        <div class="card-sub stat"><span class="hint">Pesanan aktif di IndoSMM</span><strong class="stat-value" data-pv-active>—</strong><span class="faint">Pending / In progress</span></div>
-      </div></section>` : ""}
     ${s ? `<div class="grid-stats smm-stats reveal">
-      <div class="card stat"><span class="hint">Saldo akun</span><strong class="stat-value" data-live-balance>—</strong><span class="faint live-dot" data-live-at>Memuat…</span></div>
-      <div class="card stat"><span class="hint">Total belanja</span><strong class="stat-value" data-live-spent>—</strong><span class="faint">Pesanan berstatus sukses</span></div>
-      <div class="card stat"><span class="hint">Pesanan SMM aktif</span><strong class="stat-value" data-live-active>—</strong><span class="faint">Diproses provider</span></div>
+      <div class="card stat"><span class="hint">Saldo akun</span><strong class="stat-value" data-pv-balance>—</strong><span class="faint live-dot" data-pv-at>Menghubungkan ke IndoSMM…</span></div>
+      <div class="card stat"><span class="hint">Total belanja</span><strong class="stat-value" data-pv-spent>—</strong><span class="faint" data-pv-spent-src>Langsung dari IndoSMM</span></div>
+      <div class="card stat"><span class="hint">Pesanan aktif</span><strong class="stat-value" data-pv-active>—</strong><span class="faint">Pending / In progress di IndoSMM</span></div>
     </div>` : `<div class="card row-between wrap reveal"><span class="muted">Masuk untuk melihat saldo, total belanja, dan memesan layanan.</span><a class="btn btn-primary btn-sm" href="login.html?next=smm.html">Masuk</a></div>`}
     <div id="smm-off" class="hidden"></div>
     <section class="card stack reveal" id="smm-catalog">
@@ -57,7 +50,7 @@ export async function initSmm() {
     loadServices();
   }
   if (s) { startSummary(); loadOrders(); bindOrders(); }
-  if (s && isAdmin()) startProviderSummary();
+  if (s) startProviderSummary();
 }
 
 function syncInfo(st) {
@@ -172,8 +165,6 @@ async function tickSummary() {
   try {
     const { data } = await get("/api/smm/summary");
     const set = (sel, v) => { const el = $(sel); if (!el) return; if (el.textContent !== v) { el.textContent = v; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } };
-    set("[data-live-balance]", rupiah(data.balance)); set("[data-live-spent]", rupiah(data.total_spent)); set("[data-live-active]", num(data.active_orders));
-    const at = $("[data-live-at]"); if (at) at.textContent = "Langsung · diperbarui " + new Date().toLocaleTimeString("id-ID");
     refreshBalance(data.balance);
     if (lastSum && lastSum.active_orders !== data.active_orders) loadOrders();
     lastSum = data;
@@ -223,8 +214,9 @@ async function tickProvider() {
     const cur = data.balance?.currency || data.currency;
     set("[data-pv-balance]", data.balance ? money(data.balance.amount, cur) : "Gagal");
     set("[data-pv-spent]", money(data.total_spent, cur)); set("[data-pv-active]", num(data.active_orders));
-    const o = $("[data-pv-orders]"); if (o) o.textContent = `${num(data.total_orders)} pesanan dikirim ke IndoSMM`;
-    if (at) at.textContent = data.balance_error ? data.balance_error : "Real-time · " + new Date().toLocaleTimeString("id-ID");
+    const src = $("[data-pv-spent-src]");
+    if (src) src.textContent = data.spent_source === "indosmm" ? "Langsung dari IndoSMM" : "Dari pesanan via toko · isi INDOSMM_USERNAME/PASSWORD";
+    if (at) at.textContent = data.balance_error ? data.balance_error : "Real-time IndoSMM · " + new Date().toLocaleTimeString("id-ID");
   } catch (e) { const at = $("[data-pv-at]"); if (at) at.textContent = e.message || "Gagal memuat"; }
 }
 function startProviderSummary() {

@@ -107,8 +107,9 @@ def summary(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(g
 
 
 @router.get("/provider-summary")
-def provider_summary(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("providers.manage"))):
-    """Saldo, total belanja, dan pesanan aktif akun IndoSMM secara real-time (khusus admin)."""
+def provider_summary(db: Session = Depends(get_db), cu: CurrentUser = Depends(get_current_user)):
+    """Saldo, total belanja, dan pesanan aktif akun IndoSMM secara real-time (data di-cache singkat di server)."""
+    rate_limit(db, f"smm-pv:{cu.id}", 30, 60)
     return ok(smm.provider_summary(db))
 
 
