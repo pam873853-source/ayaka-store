@@ -2,7 +2,7 @@
 import { get, post } from "./api.js";
 import { POLL_PRODUCT_MS } from "./config.js";
 import { currentSession, loadSession } from "./auth.js";
-import { $, $$, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
+import { $, $$, SOCIAL_LOGOS, fillMarquee, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
          setLoading, showFieldErrors, skeletonCards, toast, toastError, dt } from "./app.js";
 
 const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm" };
@@ -34,15 +34,14 @@ export async function initLanding() {
 
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
   Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
+  fillMarquee($("#marquee-c"), SOCIAL_LOGOS);   // logo sosmed selalu tampil, tidak bergantung pada API
   try {
     const { data } = await get("/api/catalog");
     const all = data.flatMap((c) => c.products);
     // Showcase berjalan: logo aplikasi premium & game dari katalog
     const showA = all.filter((p) => p.category.slug === "app-premium");
     const showB = all.filter((p) => p.category.slug === "game-topup");
-    const item = (p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`;
-    const fill = (el, arr) => { if (el && arr.length) el.innerHTML = [...arr, ...arr, ...arr, ...arr].map(item).join(""); };
-    fill($("#marquee-a"), showA); fill($("#marquee-b"), showB);
+    fillMarquee($("#marquee-a"), showA); fillMarquee($("#marquee-b"), showB);
     for (const c of data) {
       const el = targets[c.slug]; if (!el) continue;
       el.innerHTML = c.products.length ? c.products.map(productCard).join("") : emptyState("Belum ada produk");
@@ -55,8 +54,10 @@ export async function initLanding() {
         ? `${st.total_services.toLocaleString("id-ID")} layanan IndoSMM` : "Belum aktif"));
     }).catch(() => {});
   } catch (e) {
+    fillMarquee($("#marquee-a"), []); fillMarquee($("#marquee-b"), []);
     Object.values(targets).forEach((t) => t && (t.innerHTML = emptyState("Katalog gagal dimuat", e.message, "alert")));
   }
+  observeReveal();
 }
 
 /* =================================================================== DAFTAR PRODUK */

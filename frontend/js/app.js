@@ -185,6 +185,18 @@ const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionO
     else { el.classList.remove("in"); el.dataset.dir = dirDown ? "down" : "up"; }
   }
 }, { threshold: 0, rootMargin: "0px 0px -8% 0px" }) : null;
+/* ------------------------------------------------------------------ marquee logo */
+export const SOCIAL_LOGOS = [["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"], ["Facebook", "facebook"], ["Telegram", "telegram"],
+  ["X (Twitter)", "x"], ["Threads", "threads"], ["Spotify", "spotify"], ["Discord", "discord"], ["Twitch", "twitch"], ["Snapchat", "snapchat"],
+  ["Shopee", "shopee"], ["Pinterest", "pinterest"], ["LinkedIn", "linkedin"], ["WhatsApp", "whatsapp"]].map(([name, slug]) => ({ name, logo_url: `/assets/logos/${slug}.svg` }));
+/** Isi satu baris marquee. Baris diulang hingga cukup panjang lalu diduplikasi agar loop -50% mulus. */
+export function fillMarquee(el, arr) {
+  if (!el) return;
+  if (!arr || !arr.length) { el.closest(".marquee")?.remove(); return; }
+  let row = [...arr]; while (row.length < 12) row = row.concat(arr);
+  el.innerHTML = [...row, ...row].map((p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`).join("");
+}
+
 export function observeReveal(root = document) {
   $$(".reveal:not([data-obs])", root).forEach((el) => { el.dataset.obs = "1"; if (io) io.observe(el); else el.classList.add("in"); });
   $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));

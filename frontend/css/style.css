@@ -514,3 +514,13 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .content > *, .content .card, .grid > *, .grid-2 > * { min-width: 0; }
 .table-wrap { max-width: 100%; }
 .table select.select { min-width: 172px !important; }
+
+/* Marquee landing: selalu terlihat (tanpa menunggu reveal) dan rapat antar-baris */
+.hero-marquee { margin-top: 2.5rem; display: grid; gap: .1rem; }
+.hero-marquee .marquee { padding: .45rem 0; }
+.hero-marquee .marquee:nth-child(3) .marquee-track { animation-duration: 58s; }
+/* Animasi logo tetap berjalan pelan walau perangkat memakai mode "kurangi animasi" */
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: marquee 80s linear infinite !important; flex-wrap: nowrap !important; justify-content: flex-start !important; width: max-content !important; }
+  .marquee.reverse .marquee-track { animation-direction: reverse !important; }
+}

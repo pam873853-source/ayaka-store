@@ -4,7 +4,7 @@ import { POLL_STATS_MS } from "./config.js";
 import { API_BASE } from "./config.js";
 import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
-import { $, $$, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
+import { $, $$, SOCIAL_LOGOS, fillMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
          toast, toastError } from "./app.js";
 
@@ -27,25 +27,15 @@ const OAUTH_ERR = {
   github_denied: "Anda membatalkan izin login GitHub.",
 };
 
-const SOCIAL = [["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"], ["Facebook", "facebook"], ["Telegram", "telegram"],
-  ["X (Twitter)", "x"], ["Threads", "threads"], ["Spotify", "spotify"], ["Discord", "discord"], ["Twitch", "twitch"], ["Snapchat", "snapchat"],
-  ["Shopee", "shopee"], ["Pinterest", "pinterest"], ["LinkedIn", "linkedin"], ["WhatsApp", "whatsapp"]];
 let catalogCache = null;
 async function fillShowcase() {
-  const item = (p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`;
-  const fill = (key, arr) => {
-    const el = document.querySelector(`[data-mq="${key}"]`);
-    if (!el || !arr.length) { el?.closest(".marquee")?.remove(); return; }
-    let row = [...arr]; while (row.length < 10) row = row.concat(arr);   // cukup panjang untuk layar lebar
-    el.innerHTML = [...row, ...row].map(item).join("");                  // diduplikasi agar loop mulus (-50%)
-  };
-  fill("social", SOCIAL.map(([name, slug]) => ({ name, logo_url: `/assets/logos/${slug}.svg` })));
+  fillMarquee(document.querySelector('[data-mq="social"]'), SOCIAL_LOGOS);
   try {
     catalogCache = catalogCache || (await get("/api/catalog")).data;
     const all = catalogCache.flatMap((c) => c.products);
-    fill("app", all.filter((p) => p.category.slug === "app-premium"));
-    fill("game", all.filter((p) => p.category.slug === "game-topup"));
-  } catch { fill("app", []); fill("game", []); }
+    fillMarquee(document.querySelector('[data-mq="app"]'), all.filter((p) => p.category.slug === "app-premium"));
+    fillMarquee(document.querySelector('[data-mq="game"]'), all.filter((p) => p.category.slug === "game-topup"));
+  } catch { fillMarquee(document.querySelector('[data-mq="app"]'), []); fillMarquee(document.querySelector('[data-mq="game"]'), []); }
 }
 
 export async function initLogin() {
