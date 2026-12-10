@@ -394,11 +394,13 @@ export async function initSettings() {
 export async function initDocs() {
   const base = "https://ayakastore-panel.vercel.app";   // Base URL resmi Public API
   $$("[data-base-url]").forEach((el) => (el.textContent = base));
+  // Tombol salin diletakkan di pembungkus (bukan di dalam <pre>) agar tetap diam saat kode digeser horizontal
   $$("pre").forEach((pre) => {
-    pre.style.position = "relative";
-    const b = document.createElement("button"); b.className = "btn btn-sm btn-ghost"; b.type = "button";
-    b.style.cssText = "position:absolute;top:.4rem;right:.4rem"; b.innerHTML = icon("copy"); b.setAttribute("aria-label", "Salin kode");
-    b.addEventListener("click", () => copyText(pre.innerText.trim())); pre.appendChild(b);
+    const wrap = document.createElement("div"); wrap.className = "code-wrap";
+    pre.parentNode.insertBefore(wrap, pre); wrap.appendChild(pre);
+    const b = document.createElement("button"); b.className = "btn btn-sm btn-ghost code-copy"; b.type = "button";
+    b.innerHTML = icon("copy"); b.setAttribute("aria-label", "Salin kode"); b.title = "Salin kode";
+    b.addEventListener("click", () => copyText(pre.innerText.trim())); wrap.appendChild(b);
   });
   // Navigasi daftar isi aktif
   const links = $$("[data-toc] a");

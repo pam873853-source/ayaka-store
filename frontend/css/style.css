@@ -733,3 +733,8 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
   .ap-actions { width: 100%; } .ap-actions .btn { flex: 1 1 auto; }
 }
 @media (max-width: 600px) { .admin-shell .page-head > .row { gap: .45rem; } .admin-shell .page-head > .row .btn { height: 38px; padding: 0 .8rem; font-size: .85rem; } }
+/* Docs: tombol salin tetap di pojok kanan atas walau kode digeser */
+.code-wrap { position: relative; min-width: 0; }
+.code-wrap > pre { padding-right: 3.2rem; }
+.code-copy { position: absolute; top: .4rem; right: .4rem; z-index: 2; background: var(--bg); border: 1px solid var(--border); }
+.code-copy:hover { background: var(--card); }
