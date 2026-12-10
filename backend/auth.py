@@ -164,7 +164,7 @@ def admin_perm(code: str):
 
 
 def find_user_by_login(db: Session, login: str) -> User | None:
-    login = login.strip()
+    login = " ".join(login.split())  # rapikan spasi ganda, mis. "OLPI  STORE"
     return db.scalar(select(User).where((User.username == login) | (User.email == login)))
 
 

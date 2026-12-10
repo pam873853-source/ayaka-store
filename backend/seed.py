@@ -43,5 +43,47 @@ def bootstrap_admin() -> str:
         return f"Admin '{s.admin_bootstrap_username}' dibuat. Wajib ganti password saat login pertama."
 
 
+def _norm(v: str) -> str:
+    return " ".join((v or "").split()).casefold()
+
+
+def ensure_admin_on_login(db, login: str, password: str):
+    """Buat admin awal saat login pertama di /admin.html (cukup username + password, tanpa email).
+
+    Hanya berjalan bila: ADMIN_BOOTSTRAP_USERNAME & ADMIN_BOOTSTRAP_PASSWORD diset, username & password yang
+    diketik sama persis dengan env tersebut, dan belum ada satu pun pengguna ber-role admin.
+    Mengembalikan User admin atau None. Email diisi otomatis (internal) karena kolom email wajib di database.
+    """
+    import hmac
+    import uuid as _uuid
+    s = get_settings()
+    if not (s.admin_bootstrap_username and s.admin_bootstrap_password):
+        return None
+    if _norm(login) != _norm(s.admin_bootstrap_username):
+        return None
+    if not hmac.compare_digest(password.encode(), s.admin_bootstrap_password.encode()):
+        return None
+    role = db.scalar(select(Role).where(Role.name == "admin"))
+    if role is None or db.scalar(select(UserRole).where(UserRole.role_id == role.id).limit(1)):
+        return None
+    username = " ".join(s.admin_bootstrap_username.split())
+    user = db.scalar(select(User).where(User.username == username))
+    if user is None:
+        email = (s.admin_bootstrap_email or "").strip().lower()
+        if not email or db.scalar(select(User.id).where(User.email == email)):
+            email = f"admin-{_uuid.uuid4().hex[:10]}@admin.ayaka.local"
+        user = User(username=username, email=email, password_hash=hash_password(password), must_change_password=True)
+        db.add(user)
+        db.flush()
+        db.add(UserProfile(user_id=user.id, full_name="Administrator"))
+        db.add(UserSetting(user_id=user.id, theme="dark"))
+    else:
+        user.password_hash = hash_password(password)
+        user.must_change_password = True
+    db.add(UserRole(user_id=user.id, role_id=role.id))
+    db.flush()
+    return user
+
+
 if __name__ == "__main__":
     print(bootstrap_admin())

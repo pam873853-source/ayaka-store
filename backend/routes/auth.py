@@ -74,11 +74,12 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     rate_limit(db, f"login-ip:{ip}", 20, 300)
     rate_limit(db, f"login-id:{body.login.lower()}", 10, 300)
     verify_turnstile(body.turnstile_token, request)
-    user = find_user_by_login(db, body.login)
+    from seed import ensure_admin_on_login  # admin awal dibuat otomatis saat login pertama (tanpa email)
+    user = ensure_admin_on_login(db, body.login, body.password) or find_user_by_login(db, body.login)
     now = datetime.now(timezone.utc)
     if not user:
         verify_password(DUMMY_HASH, body.password)
-        raise AppError("INVALID_CREDENTIALS", "Username/email atau password salah", 401)
+        raise AppError("INVALID_CREDENTIALS", "Username atau password salah", 401)
     if user.locked_until and user.locked_until > now:
         raise AppError("ACCOUNT_LOCKED", "Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.", 423)
     if not verify_password(user.password_hash, body.password):
@@ -86,7 +87,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         if user.failed_login_count >= MAX_FAILED:
             user.locked_until, user.failed_login_count = now + timedelta(minutes=LOCK_MINUTES), 0
         db.commit()
-        raise AppError("INVALID_CREDENTIALS", "Username/email atau password salah", 401)
+        raise AppError("INVALID_CREDENTIALS", "Username atau password salah", 401)
     if not user.is_active:
         raise AppError("ACCOUNT_DISABLED", "Akun Anda dinonaktifkan. Hubungi admin.", 403)
     if needs_rehash(user.password_hash):

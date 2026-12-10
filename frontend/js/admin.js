@@ -35,7 +35,7 @@ function authCard(title, sub, form) {
 }
 function renderLogin(s) {
   authCard("Login Admin", s ? "Akun Anda tidak memiliki akses admin. Masuk dengan akun admin." : "Area terbatas. Semua aktivitas dicatat di audit log.",
-    `<form id="al" class="form-grid" novalidate><div class="field"><label for="a-login">Username / email admin</label><input class="input" id="a-login" name="login" required autocomplete="username" autofocus><div class="field-error"></div></div>
+    `<form id="al" class="form-grid" novalidate><div class="field"><label for="a-login">Username admin</label><input class="input" id="a-login" name="login" type="text" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="mis. OLPI STORE" autofocus><div class="field-error"></div></div>
      <div class="field"><label for="a-pass">Password</label><input class="input" id="a-pass" name="password" type="password" required autocomplete="current-password"><div class="field-error"></div></div>
      <div data-ts hidden></div>
      <button class="btn btn-primary btn-lg btn-block" type="submit">${icon("shield")} Masuk ke panel</button></form>`);

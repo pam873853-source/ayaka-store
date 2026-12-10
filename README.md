@@ -102,6 +102,8 @@ set -a; . ./.env.local; set +a
 python backend/seed.py
 ```
 
+Email admin **tidak wajib**. Bila seed belum dijalankan, akun admin dibuat otomatis saat Anda login pertama kali di `/admin.html` memakai `ADMIN_BOOTSTRAP_USERNAME` + `ADMIN_BOOTSTRAP_PASSWORD` (hanya bila belum ada admin sama sekali).
+
 Admin dibuat dengan flag `must_change_password`. Saat login pertama di `/admin.html`, backend **memblokir semua endpoint admin** sampai password diganti. Setelah itu **hapus `ADMIN_BOOTSTRAP_PASSWORD`** dari environment.
 
 > Backend juga mencoba bootstrap saat startup, tetapi pada Vercel (serverless) lifespan tidak selalu dijalankan — gunakan `seed.py`.
