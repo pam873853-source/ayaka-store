@@ -1,0 +1,235 @@
+// Katalog: landing page, daftar produk per kategori, dan halaman detail + form pemesanan.
+import { get, post } from "./api.js";
+import { POLL_PRODUCT_MS } from "./config.js";
+import { currentSession, loadSession } from "./auth.js";
+import { $, $$, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
+         setLoading, showFieldErrors, skeletonCards, toast, toastError, dt } from "./app.js";
+
+const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm" };
+
+export function productCard(p) {
+  const soon = p.status !== "AVAILABLE";
+  const price = p.price_from !== null && p.price_from !== undefined ? `<span class="p-price">${p.category.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>` : `<span class="faint">${soon ? "Segera hadir" : "Harga belum diatur"}</span>`;
+  const stock = p.track_stock ? (p.status === "AVAILABLE" ? `Stok: ${p.stock_total ?? 0}` : "") : (p.status === "AVAILABLE" ? "Proses cepat" : "");
+  return `<a class="card card-hover p-card ${soon ? "is-soon" : ""}" href="product.html?slug=${encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
+    <div class="p-top">${logo(p)}${badge(p.status)}</div>
+    <div class="stack-sm"><h3>${esc(p.name)}</h3><p class="p-desc">${esc(p.short_desc || "")}</p></div>
+    <div class="p-meta"><div class="stack-sm" style="gap:.1rem">${price}<span>${esc(stock)}</span></div><span class="row" style="gap:.3rem">${soon ? "Detail" : "Beli"} ${icon("arrowRight", "").replace("<svg", '<svg width="16" height="16"')}</span></div>
+  </a>`;
+}
+
+/* =================================================================== LANDING */
+export async function initLanding() {
+  const s = currentSession();
+  $$("[data-auth-guest]").forEach((el) => el.classList.toggle("hidden", !!s));
+  $$("[data-auth-user]").forEach((el) => el.classList.toggle("hidden", !s));
+  $$("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
+  const nav = $(".nav");
+  addEventListener("scroll", () => nav?.classList.toggle("scrolled", scrollY > 8), { passive: true });
+  $("[data-burger]")?.addEventListener("click", (e) => {
+    const m = $("#mobile-menu"); const open = m.classList.toggle("hidden") === false;
+    e.currentTarget.setAttribute("aria-expanded", String(open)); e.currentTarget.innerHTML = icon(open ? "x" : "menu");
+  });
+  $$("#mobile-menu a").forEach((a) => a.addEventListener("click", () => $("#mobile-menu").classList.add("hidden")));
+
+  const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
+  Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
+  try {
+    const { data } = await get("/api/catalog");
+    const all = data.flatMap((c) => c.products);
+    // Showcase berjalan: logo aplikasi premium & game dari katalog
+    const showA = all.filter((p) => p.category.slug === "app-premium");
+    const showB = all.filter((p) => p.category.slug === "game-topup");
+    const item = (p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`;
+    const fill = (el, arr) => { if (el && arr.length) el.innerHTML = [...arr, ...arr, ...arr, ...arr].map(item).join(""); };
+    fill($("#marquee-a"), showA); fill($("#marquee-b"), showB);
+    for (const c of data) {
+      const el = targets[c.slug]; if (!el) continue;
+      el.innerHTML = c.products.length ? c.products.map(productCard).join("") : emptyState("Belum ada produk");
+      el.classList.add("reveal-stagger");
+      const cnt = $(`[data-count="${c.slug}"]`); if (cnt) cnt.textContent = `${c.products.filter((p) => p.status === "AVAILABLE").length} tersedia · ${c.products.length} layanan`;
+    }
+    observeReveal();
+  } catch (e) {
+    Object.values(targets).forEach((t) => t && (t.innerHTML = emptyState("Katalog gagal dimuat", e.message, "alert")));
+  }
+}
+
+/* =================================================================== DAFTAR PRODUK */
+export async function initProducts() {
+  const params = new URLSearchParams(location.search);
+  let cat = params.get("category") || "all";
+  const grid = $("#product-grid"), tabs = $("#cat-tabs"), search = $("#product-search");
+  let catalog = [];
+  const titles = { all: ["Semua Produk", "Layanan digital AYAKA STORE dengan status real-time."],
+    "app-premium": ["App Premium", "Akun & langganan aplikasi premium. Status dan stok diperbarui langsung dari database."],
+    "game-topup": ["Game Top Up", "Top up game favorit. Layanan akan aktif setelah dibuka admin."],
+    "smm-panel": ["SMM Panel", "Layanan media sosial terhubung ke provider melalui REST API."] };
+
+  const render = () => {
+    const [t, sub] = titles[cat] || titles.all;
+    $("#page-title").textContent = t; $("#page-sub").textContent = sub;
+    $$(".tab", tabs).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === cat)));
+    const q = (search.value || "").toLowerCase().trim();
+    const list = catalog.filter((c) => cat === "all" || c.slug === cat).flatMap((c) => c.products)
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.short_desc || "").toLowerCase().includes(q));
+    const status = $("#status-filter").value;
+    const filtered = status ? list.filter((p) => p.status === status) : list;
+    grid.innerHTML = filtered.length ? filtered.map(productCard).join("") : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
+  };
+  tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"]]
+    .map(([k, l]) => `<button class="tab" role="tab" data-cat="${k}" aria-selected="${k === cat}">${l}</button>`).join("");
+  tabs.addEventListener("click", (e) => {
+    const b = e.target.closest(".tab"); if (!b) return; cat = b.dataset.cat;
+    history.replaceState(null, "", cat === "all" ? "products.html" : `products.html?category=${cat}`);
+    $$(".sb-link").forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `products.html?category=${cat}`));
+    render();
+  });
+  search.addEventListener("input", render);
+  $("#status-filter").addEventListener("change", render);
+  grid.innerHTML = skeletonCards(8);
+  const load = async () => { try { catalog = (await get("/api/catalog")).data; render(); } catch (e) { grid.innerHTML = emptyState("Gagal memuat katalog", e.message, "alert"); } };
+  await load();
+  setInterval(() => { if (!document.hidden) load(); }, POLL_PRODUCT_MS * 3);
+}
+
+/* =================================================================== DETAIL + ORDER */
+const EXTRA = {
+  "alight-motion": {
+    title: "Kenapa Alight Motion Pro?",
+    points: ["Ekspor video tanpa watermark", "Akses seluruh efek & preset premium", "Keyframe, masking, dan blending lanjutan",
+      "Ekspor kualitas tinggi hingga 4K (tergantung perangkat)", "Pengiriman akun diproses admin dan tercatat di riwayat pesanan"],
+    steps: ["Pilih paket & isi email tujuan", "Konfirmasi pesanan — saldo hanya dipotong setelah validasi stok & saldo berhasil",
+      "Pesanan berstatus PENDING lalu diproses admin", "Detail akses dikirim di halaman Riwayat Transaksi saat status SUCCESS"],
+  },
+};
+
+export async function initProductDetail() {
+  const slug = new URLSearchParams(location.search).get("slug");
+  const root = $("#product-root");
+  if (!slug) { root.innerHTML = emptyState("Produk tidak ditemukan", "", "alert"); return; }
+  root.innerHTML = `<div class="skeleton" style="height:120px;border-radius:14px"></div><div class="pd-layout"><div class="skeleton" style="height:360px;border-radius:14px"></div><div class="skeleton" style="height:360px;border-radius:14px"></div></div>`;
+  let product = null, selected = null;
+
+  const fetchProduct = async () => (await get(`/api/catalog/products/${encodeURIComponent(slug)}`)).data;
+  try { product = await fetchProduct(); }
+  catch (e) { root.innerHTML = emptyState("Produk tidak ditemukan", e.message, "alert"); return; }
+  document.title = `${product.name} — AYAKA STORE`;
+  $$(".sb-link").forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `products.html?category=${product.category.slug}`));
+
+  const extra = EXTRA[product.slug];
+  const isSmm = product.category.slug === "smm-panel";
+  root.innerHTML = `
+    <a href="products.html?category=${esc(product.category.slug)}" class="btn btn-ghost btn-sm" style="justify-self:start">${icon("chevronLeft")} ${esc(product.category.name)}</a>
+    <section class="card pd-hero reveal">${logo(product, "lg")}
+      <div class="stack-sm"><div class="row wrap">${badge(product.status)}<span class="badge plain">${esc(product.category.name)}</span></div>
+        <h2 class="h2">${esc(product.name)}</h2><p class="muted">${esc(product.short_desc || "")}</p></div></section>
+    <div class="pd-layout">
+      <div class="stack">
+        <section class="card stack reveal"><h3 class="h3">Deskripsi produk</h3><p class="muted" style="white-space:pre-line">${esc(product.description || product.short_desc || "")}</p>
+          ${extra ? `<div class="divider"></div><h3 class="h3">${esc(extra.title)}</h3><ul class="feature-list">${extra.points.map((p) => `<li>${icon("check")}${esc(p)}</li>`).join("")}</ul>` : ""}</section>
+        ${extra ? `<section class="card stack reveal"><h3 class="h3">Alur pemesanan</h3><ol class="feature-list">${extra.steps.map((p, i) => `<li><span class="badge plain mono">${i + 1}</span>${esc(p)}</li>`).join("")}</ol></section>` : ""}
+        <section class="card stack reveal" id="my-history"><div class="row-between"><h3 class="h3">Riwayat pembelian Anda</h3><a class="btn btn-ghost btn-sm" href="transactions.html">Semua ${icon("arrowRight")}</a></div><div id="history-body"></div></section>
+      </div>
+      <aside class="card stack order-panel reveal" id="order-panel" aria-live="polite"></aside>
+    </div>`;
+
+  const panel = $("#order-panel");
+  const renderPanel = () => {
+    const s = currentSession();
+    if (product.status === "COMING_SOON") {
+      panel.innerHTML = `<div class="empty">${icon("clock")}<strong>Coming Soon</strong><span class="hint">Produk ini belum dibuka. Harga dan paket akan tampil setelah admin mengaktifkannya.</span></div>`; return;
+    }
+    if (product.status !== "AVAILABLE") {
+      panel.innerHTML = `<div class="empty">${icon("alert")}<strong>${product.status === "OUT_OF_STOCK" ? "Stok habis" : "Tidak tersedia"}</strong><span class="hint">Pembelian sementara ditutup.</span></div>`; return;
+    }
+    const pkgs = product.packages;
+    if (!pkgs.length) { panel.innerHTML = `<div class="empty">${icon("package")}<strong>Paket belum dikonfigurasi</strong><span class="hint">Admin belum menambahkan paket & harga untuk produk ini.</span></div>`; return; }
+    if (!selected || !pkgs.find((p) => p.id === selected)) selected = (pkgs.find((p) => !product.track_stock || p.stock > 0) || pkgs[0]).id;
+    const pk = pkgs.find((p) => p.id === selected);
+    const fields = (product.input_fields || []).map((f) => `<div class="field"><label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? " *" : ""}</label>
+      <input class="input" id="f-${esc(f.key)}" name="${esc(f.key)}" data-target type="${f.type === "email" ? "email" : f.type === "url" ? "url" : "text"}" ${f.type === "number" ? 'inputmode="numeric"' : ""} ${f.required ? "required" : ""} maxlength="300" autocomplete="off"><div class="field-error"></div></div>`).join("");
+    const qtyField = pk.pricing_mode === "PER_1000" || pk.max_qty > 1
+      ? `<div class="field"><label for="qty">Jumlah ${pk.pricing_mode === "PER_1000" ? `(min ${pk.min_qty.toLocaleString("id-ID")}, maks ${pk.max_qty.toLocaleString("id-ID")})` : ""}</label>
+         <input class="input" id="qty" name="quantity" type="number" inputmode="numeric" min="${pk.min_qty}" max="${pk.max_qty}" value="${pk.min_qty}" required><div class="field-error"></div></div>` : "";
+    panel.innerHTML = `<div class="row-between"><h3 class="h3">Form pemesanan</h3>${product.track_stock ? `<span class="badge plain" data-live-stock>Stok total: ${product.stock_total ?? 0}</span>` : ""}</div>
+      <form id="order-form" class="stack" novalidate>
+        <fieldset class="pkg-list" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:.5rem">Pilih paket</legend>
+          ${pkgs.map((p) => { const out = product.track_stock && p.stock <= 0; return `<label class="pkg ${out ? "disabled" : ""}"><input type="radio" name="package" value="${esc(p.id)}" ${p.id === selected ? "checked" : ""} ${out ? "disabled" : ""}>
+            <span><span class="pkg-name">${esc(p.name)}</span><br><span class="pkg-sub">${esc([p.duration_label, product.track_stock ? (out ? "Stok habis" : `Stok ${p.stock}`) : null, p.pricing_mode === "PER_1000" ? "per 1.000" : null].filter(Boolean).join(" · "))}</span></span>
+            <span class="pkg-price">${rupiah(p.price)}</span></label>`; }).join("")}
+        </fieldset>
+        ${pk.description ? `<p class="hint">${esc(pk.description)}</p>` : ""}
+        ${qtyField}${fields}
+        <div class="field"><label for="note">Catatan (opsional)</label><input class="input" id="note" name="note" maxlength="500" autocomplete="off"></div>
+        <div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>
+        ${s ? `<p class="hint">Saldo Anda: <strong data-balance>${rupiah(s.user.balance)}</strong></p>` : ""}
+        <button class="btn btn-primary btn-lg btn-block" type="submit" ${product.track_stock && pk.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${s ? "Beli Sekarang" : "Login untuk membeli"}</button>
+        <p class="hint">Saldo hanya dipotong setelah stok dan saldo tervalidasi server. Status awal pesanan PENDING hingga dikonfirmasi admin/provider.</p>
+      </form>`;
+    const form = $("#order-form");
+    const calc = () => {
+      const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
+      const t = p.pricing_mode === "PER_1000" ? Math.ceil((p.price * q) / 1000) : p.price * q;
+      $("#total").textContent = Number.isFinite(t) ? rupiah(t) : "—"; return { p, q, t };
+    };
+    calc();
+    form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
+    $("#qty", form)?.addEventListener("input", calc);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentSession()) { location.href = "login.html?next=" + encodeURIComponent("product.html?slug=" + slug); return; }
+      const { p, q, t } = calc();
+      if (!form.reportValidity()) return;
+      if (q < p.min_qty || q > p.max_qty) { toast("Jumlah tidak valid", `Masukkan ${p.min_qty}–${p.max_qty}`, "error"); return; }
+      const target = {}; $$("[data-target]", form).forEach((i) => (target[i.name] = i.value.trim()));
+      const lines = Object.entries(target).filter(([, v]) => v).map(([k, v]) => `<dt>${esc((product.input_fields.find((f) => f.key === k) || {}).label || k)}</dt><dd>${esc(v)}</dd>`).join("");
+      const bal = currentSession().user.balance;
+      const m = modal({ title: "Konfirmasi pesanan", body: `<dl class="kv"><dt>Produk</dt><dd>${esc(product.name)}</dd><dt>Paket</dt><dd>${esc(p.name)}</dd><dt>Jumlah</dt><dd>${q.toLocaleString("id-ID")}</dd>${lines}<dt>Total</dt><dd>${rupiah(t)}</dd><dt>Saldo saat ini</dt><dd>${rupiah(bal)}</dd><dt>Sisa saldo</dt><dd>${bal >= t ? rupiah(bal - t) : '<span style="color:var(--bad)">Tidak cukup</span>'}</dd></dl>
+        ${bal < t ? `<div class="notice" style="margin-top:1rem">${icon("info")}<span>Saldo tidak mencukupi. Fitur Top Up Saldo segera hadir — hubungi admin untuk penambahan saldo.</span></div>` : ""}`,
+        foot: `<button class="btn" data-close>Batal</button><button class="btn btn-primary" data-confirm ${bal < t ? "disabled" : ""}>Konfirmasi & Bayar</button>` });
+      m.root.querySelector("[data-confirm]").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget; setLoading(btn, true, "Memvalidasi…");
+        try {
+          const idem = "web-" + (crypto.randomUUID?.() || Date.now());
+          const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem });
+          m.close();
+          await loadSession(true); refreshBalance(currentSession().user.balance);
+          modal({ title: "Pesanan dibuat", body: `<div class="stack"><div class="row">${badge(order.status)}<span class="mono">${esc(order.order_number)}</span></div>
+            <p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. ${order.status === "PENDING" ? "Admin akan memproses dan mengonfirmasi pesanan Anda." : order.status === "PROCESSING" ? "Pesanan diteruskan ke provider." : ""} Pantau perubahan status di Riwayat Transaksi.</p>
+            <dl class="kv"><dt>Total dibayar</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
+            foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">Lihat status</a>` });
+          product = await fetchProduct(); renderPanel(); loadHistory();
+        } catch (err) { setLoading(btn, false); m.close(); showFieldErrors(form, err); toastError(err); if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
+      });
+    });
+  };
+
+  const loadHistory = async () => {
+    const box = $("#history-body");
+    if (!currentSession()) { box.innerHTML = `<p class="muted">Login untuk melihat riwayat pembelian produk ini.</p>`; return; }
+    try {
+      const { data } = await get(`/api/me/orders?product=${encodeURIComponent(slug)}&per_page=5`);
+      box.innerHTML = data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>No. Pesanan</th><th>Paket</th><th>Status</th><th class="num">Total</th></tr></thead><tbody>${data.map((o) => `<tr><td><a class="mono" href="transactions.html?order=${esc(o.id)}">${esc(o.order_number)}</a></td><td>${esc(o.items[0]?.package_name || "")}</td><td>${badge(o.status)}</td><td class="num">${rupiah(o.total_amount)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Belum ada pembelian untuk produk ini.</p>`;
+    } catch { box.innerHTML = `<p class="muted">Riwayat tidak dapat dimuat.</p>`; }
+  };
+  renderPanel(); loadHistory(); observeReveal();
+
+  // Polling status & stok real-time (tanpa menghapus isian form pengguna)
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const fresh = await fetchProduct();
+      const sig = (x) => JSON.stringify([x.status, x.packages.map((p) => [p.id, p.stock, p.price, p.is_active])]);
+      if (sig(fresh) !== sig(product)) {
+        const stockOnly = fresh.status === product.status && fresh.packages.length === product.packages.length;
+        product = fresh;
+        if (stockOnly && $("#order-form")) {
+          const ls = $("[data-live-stock]"); if (ls) ls.textContent = `Stok total: ${fresh.stock_total ?? 0}`;
+          fresh.packages.forEach((p) => { const r = $(`input[name="package"][value="${CSS.escape(p.id)}"]`); const sub = r?.closest(".pkg")?.querySelector(".pkg-sub"); if (sub && fresh.track_stock) sub.textContent = [p.duration_label, p.stock <= 0 ? "Stok habis" : `Stok ${p.stock}`].filter(Boolean).join(" · "); if (r) { r.disabled = fresh.track_stock && p.stock <= 0; r.closest(".pkg").classList.toggle("disabled", r.disabled); } });
+        } else { renderPanel(); toast("Produk diperbarui", "Status atau paket berubah."); }
+        $(".pd-hero .badge")?.replaceWith(document.createRange().createContextualFragment(badge(fresh.status)));
+      }
+    } catch { /* abaikan */ }
+  }, POLL_PRODUCT_MS);
+}

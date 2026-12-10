@@ -1,0 +1,394 @@
+// AYAKA STORE — inti UI: ikon SVG, utilitas, tema, toast, modal, scroll reveal, transisi halaman,
+// sidebar + bottom navigation, polling maintenance, pelacakan pengunjung, dan router halaman.
+import { get, patch, post } from "./api.js";
+import { POLL_STATUS_MS } from "./config.js";
+import { currentSession, isAdmin, loadSession, logout } from "./auth.js";
+
+/* ------------------------------------------------------------------ ikon SVG (stroke, 24px) */
+const P = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  app: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/>',
+  game: '<path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10.5" r=".8" fill="currentColor"/><circle cx="17.5" cy="13" r=".8" fill="currentColor"/><path d="M7.5 5h9A4.5 4.5 0 0 1 21 9.5l.5 6a2.8 2.8 0 0 1-5 2L15 16H9l-1.5 1.5a2.8 2.8 0 0 1-5-2l.5-6A4.5 4.5 0 0 1 7.5 5Z"/>',
+  smm: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  wallet: '<path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><circle cx="16" cy="14" r="1.2" fill="currentColor"/>',
+  receipt: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  monitor: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>', chevronRight: '<path d="m9 18 6-6-6-6"/>', chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>', xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  arrowRight: '<path d="M5 12h14M13 5l7 7-7 7"/>', arrowUpRight: '<path d="M7 17 17 7M8 7h9v9"/>',
+  package: '<path d="m21 8-9-5-9 5 9 5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/>',
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8 2.3 2.3a4 4 0 0 0 2.4 2Z"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M15 8l2 2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>', clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', box: '<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>', server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 7H6"/>',
+  headset: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 16a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2ZM3 16a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2Z"/>',
+  sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+};
+export function icon(name, cls = "") {
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
+}
+
+/* ------------------------------------------------------------------ utilitas */
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
+export const esc = (v) => (v === null || v === undefined ? "" : String(v).replace(/[&<>"'`]/g, (c) => ESC[c]));
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const rupiah = (n) => (n === null || n === undefined ? "—" : "Rp" + Math.round(Number(n)).toLocaleString("id-ID"));
+export const num = (n) => Number(n || 0).toLocaleString("id-ID");
+export function dt(v, withTime = true) {
+  if (!v) return "—";
+  const d = new Date(v);
+  return d.toLocaleString("id-ID", withTime ? { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "long", year: "numeric" });
+}
+export function ago(v) {
+  if (!v) return "belum pernah";
+  const s = Math.max(1, Math.round((Date.now() - new Date(v)) / 1000));
+  if (s < 60) return s + " detik lalu"; if (s < 3600) return Math.round(s / 60) + " menit lalu";
+  if (s < 86400) return Math.round(s / 3600) + " jam lalu"; return Math.round(s / 86400) + " hari lalu";
+}
+export const STATUS_LABEL = { AVAILABLE: "AVAILABLE", COMING_SOON: "COMING SOON", OUT_OF_STOCK: "STOK HABIS", DISABLED: "NONAKTIF",
+  PENDING: "PENDING", PROCESSING: "PROCESSING", SUCCESS: "SUCCESS", FAILED: "FAILED", CANCELLED: "CANCELLED" };
+export const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase())}">${esc(STATUS_LABEL[s] || s)}</span>`;
+export function initials(name) { return esc(String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()); }
+
+export function logo(p, size = "") {
+  const url = p?.logo_url;
+  let inner;
+  if (url && /^\/assets\/logos\/[a-z0-9-]+\.svg$/.test(url)) inner = `<span class="logo-mask" style="--src:url('${esc(url)}')"></span>`;
+  else if (url) inner = `<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`;
+  else inner = `<span class="logo-mono">${initials(p?.name)}</span>`;
+  return `<span class="logo-tile ${size}" role="img" aria-label="Logo ${esc(p?.name || "")}">${inner}</span>`;
+}
+export function avatar(user, cls = "") {
+  const u = user || {};
+  return `<span class="avatar ${cls}">${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="Foto profil ${esc(u.username)}">` : initials(u.full_name || u.username)}</span>`;
+}
+export function setLoading(btn, on, text) {
+  if (!btn) return;
+  if (on) { btn.dataset.label = btn.innerHTML; btn.classList.add("is-loading"); btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>${esc(text || "Memproses…")}`; }
+  else { btn.classList.remove("is-loading"); btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+}
+export function showFieldErrors(form, err) {
+  $$(".field-error", form).forEach((e) => (e.textContent = ""));
+  $$(".invalid", form).forEach((e) => e.classList.remove("invalid"));
+  (err?.details || []).forEach((d) => {
+    const name = String(d.field || "").split(".").pop();
+    const input = form.querySelector(`[name="${CSS.escape(name)}"]`);
+    if (input) { input.classList.add("invalid"); const fe = input.closest(".field")?.querySelector(".field-error"); if (fe) fe.textContent = d.message; }
+  });
+}
+export const skeletonCards = (n = 6) => Array.from({ length: n }, () => '<div class="skeleton sk-card"></div>').join("");
+export const emptyState = (title, sub = "", ic = "box") => `<div class="empty">${icon(ic)}<strong>${esc(title)}</strong>${sub ? `<span class="hint">${esc(sub)}</span>` : ""}</div>`;
+
+/* ------------------------------------------------------------------ toast */
+export function toast(title, body = "", type = "info") {
+  let root = $(".toast-root");
+  if (!root) { root = document.createElement("div"); root.className = "toast-root"; root.setAttribute("aria-live", "polite"); document.body.appendChild(root); }
+  const el = document.createElement("div");
+  el.className = "toast"; el.setAttribute("role", type === "error" ? "alert" : "status");
+  el.innerHTML = `${icon(type === "success" ? "checkCircle" : type === "error" ? "xCircle" : "info")}<div><div class="t-title">${esc(title)}</div>${body ? `<div class="t-body">${esc(body)}</div>` : ""}</div>`;
+  root.appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, type === "error" ? 5200 : 3600);
+}
+export const toastError = (e) => toast("Gagal", e?.message || "Terjadi kesalahan", "error");
+
+/* ------------------------------------------------------------------ modal */
+export function modal({ title, body = "", foot = "", wide = false, onOpen } = {}) {
+  const bd = document.createElement("div");
+  bd.className = "modal-backdrop";
+  bd.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="modal-head"><h3 class="h3">${esc(title)}</h3><button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Tutup">${icon("x")}</button></div>
+    <div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ""}</div>`;
+  const prevFocus = document.activeElement;
+  const close = () => { bd.classList.remove("open"); document.removeEventListener("keydown", onKey); setTimeout(() => { bd.remove(); prevFocus?.focus?.(); }, 280); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  bd.addEventListener("click", (e) => { if (e.target === bd || e.target.closest("[data-close]")) close(); });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(bd);
+  requestAnimationFrame(() => { bd.classList.add("open"); (bd.querySelector("[autofocus]") || bd.querySelector(".modal button:not([data-close]), .modal input"))?.focus(); });
+  const api = { el: bd, root: bd.querySelector(".modal"), close };
+  onOpen?.(api);
+  return api;
+}
+export function confirmDialog(title, message, okLabel = "Lanjutkan", danger = false) {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({ title, body: `<p class="muted">${esc(message)}</p>`,
+      foot: `<button class="btn" data-close>Batal</button><button class="btn ${danger ? "btn-danger" : "btn-primary"}" data-ok>${esc(okLabel)}</button>` });
+    m.root.querySelector("[data-ok]").addEventListener("click", () => { done = true; resolve(true); m.close(); });
+    m.el.addEventListener("transitionend", () => { if (!m.el.classList.contains("open") && !done) resolve(false); }, { once: false });
+    m.root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { if (!done) { done = true; resolve(false); } }));
+  });
+}
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("Disalin ke clipboard", "", "success"); }
+  catch { toast("Tidak dapat menyalin otomatis", "Salin secara manual.", "error"); }
+}
+
+/* ------------------------------------------------------------------ tema (system / dark / light) */
+const mq = matchMedia("(prefers-color-scheme: dark)");
+export function applyTheme(pref) {
+  pref = ["system", "dark", "light"].includes(pref) ? pref : "system";
+  const dark = pref === "dark" || (pref === "system" && mq.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.themePref = pref;
+  try { localStorage.setItem("ayaka_theme", pref); } catch {}
+  $$("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === pref)));
+  window.dispatchEvent(new CustomEvent("ayaka:theme", { detail: pref }));
+}
+mq.addEventListener?.("change", () => { if (document.documentElement.dataset.themePref === "system") applyTheme("system"); });
+export async function setTheme(pref) {
+  applyTheme(pref);
+  if (currentSession()) {
+    try { await patch("/api/me/settings", { theme: pref }); currentSession().settings.theme = pref; }
+    catch (e) { toastError(e); }
+  }
+}
+export function themeSwitcher() {
+  const p = document.documentElement.dataset.themePref || "system";
+  const b = (v, ic, l) => `<button type="button" data-theme-set="${v}" aria-pressed="${p === v}" title="${l}">${icon(ic)}<span class="sr-only">${l}</span></button>`;
+  return `<div class="segmented sb-theme" role="group" aria-label="Pilih tema">${b("system", "monitor", "Sistem")}${b("dark", "moon", "Gelap")}${b("light", "sun", "Terang")}</div>`;
+}
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-theme-set]"); if (t) setTheme(t.dataset.themeSet); });
+
+/* ------------------------------------------------------------------ scroll reveal (arah scroll) */
+let lastY = scrollY, dirDown = true;
+addEventListener("scroll", () => { const y = scrollY; dirDown = y >= lastY; lastY = y; }, { passive: true });
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    const el = en.target;
+    if (en.isIntersecting) { el.dataset.dir = dirDown ? "up" : "down"; requestAnimationFrame(() => el.classList.add("in")); }
+    else { el.classList.remove("in"); el.dataset.dir = dirDown ? "down" : "up"; }
+  }
+}, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }) : null;
+export function observeReveal(root = document) {
+  $$(".reveal:not([data-obs])", root).forEach((el) => { el.dataset.obs = "1"; if (io) io.observe(el); else el.classList.add("in"); });
+  $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));
+}
+
+/* ------------------------------------------------------------------ transisi halaman */
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[href]");
+  if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || reduceMotion) return;
+  const href = a.getAttribute("href");
+  if (!href || href.startsWith("#") || href.startsWith("http") || href.startsWith("mailto:") || a.hasAttribute("download")) return;
+  e.preventDefault(); document.body.classList.add("leaving"); setTimeout(() => (location.href = href), 170);
+});
+addEventListener("pageshow", (e) => { if (e.persisted) document.body.classList.remove("leaving"); });
+
+/* ------------------------------------------------------------------ status sistem & maintenance */
+let systemStatus = null;
+export const getSystemStatus = () => systemStatus;
+async function pollStatus() {
+  try {
+    const { data } = await get("/api/status");
+    systemStatus = data;
+    window.dispatchEvent(new CustomEvent("ayaka:status", { detail: data }));
+    const page = document.body.dataset.page;
+    if (data.maintenance.enabled && !["admin", "maintenance"].includes(page) && !isAdmin()) location.replace("maintenance.html");
+    $$("[data-sys-status]").forEach((el) => {
+      const m = data.maintenance.enabled;
+      el.innerHTML = `<span class="dot ${m ? "warn" : ""}"></span><span>${m ? "Mode Maintenance" : "System Online"}</span>`;
+    });
+  } catch {
+    $$("[data-sys-status]").forEach((el) => (el.innerHTML = '<span class="dot off"></span><span>Server tidak terjangkau</span>'));
+  }
+}
+window.addEventListener("ayaka:maintenance", () => { if (!isAdmin() && document.body.dataset.page !== "admin") location.replace("maintenance.html"); });
+function startStatusPolling() {
+  pollStatus();
+  let t = setInterval(pollStatus, POLL_STATUS_MS);
+  document.addEventListener("visibilitychange", () => { clearInterval(t); if (!document.hidden) { pollStatus(); t = setInterval(pollStatus, POLL_STATUS_MS); } });
+}
+
+function track() {
+  try {
+    let vid = localStorage.getItem("ayaka_vid");
+    if (!vid) { vid = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/[^A-Za-z0-9_-]/g, ""); localStorage.setItem("ayaka_vid", vid); }
+    post("/api/track", { visitor_id: vid.slice(0, 64), path: (location.pathname + location.search).slice(0, 255), referrer: document.referrer.slice(0, 500) || null }).catch(() => {});
+  } catch { /* abaikan */ }
+}
+
+/* ------------------------------------------------------------------ sidebar + bottom nav */
+export const NAV = [
+  { id: "home", label: "Home", icon: "home", href: "index.html" },
+  { id: "dashboard", label: "Dashboard", icon: "dashboard", href: "dashboard.html" },
+  { group: "Produk" },
+  { id: "app-premium", label: "App Premium", icon: "app", href: "products.html?category=app-premium" },
+  { id: "game-topup", label: "Game Top Up", icon: "game", href: "products.html?category=game-topup" },
+  { id: "smm-panel", label: "SMM Panel", icon: "smm", href: "products.html?category=smm-panel" },
+  { group: "Akun" },
+  { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Soon" },
+  { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
+  { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html" },
+  { id: "profile", label: "Profil", icon: "user", href: "profile.html" },
+  { id: "settings", label: "Pengaturan", icon: "settings", href: "settings.html" },
+];
+const BOTTOM = [
+  { id: "home", label: "Home", icon: "home", href: "dashboard.html", match: ["home", "dashboard"] },
+  { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "product"] },
+  { id: "transactions", label: "Transaksi", icon: "receipt", href: "transactions.html", match: ["transactions", "topup"] },
+  { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html", match: ["statistics"] },
+  { id: "profile", label: "Profil", icon: "user", href: "profile.html", match: ["profile", "settings"] },
+];
+export const brand = (sub = "") => `<a href="index.html" class="brand" aria-label="AYAKA STORE beranda"><span class="brand-mark">A</span><span class="brand-text">AYAKA STORE${sub}</span></a>`;
+
+function renderShell(active, title) {
+  const s = currentSession();
+  const host = $("#app");
+  const content = host.innerHTML;
+  const collapsed = s?.settings?.sidebar_collapsed || localStorage.getItem("ayaka_sb") === "1";
+  const links = NAV.map((n) => n.group ? `<div class="sb-group">${n.group}</div>` :
+    `<a class="sb-link ${n.id === active ? "active" : ""}" href="${n.href}" ${n.id === active ? 'aria-current="page"' : ""} title="${n.label}">${icon(n.icon)}<span class="sb-label">${n.label}</span>${n.badge ? `<span class="sb-badge">${n.badge}</span>` : ""}</a>`).join("");
+  const userBlock = s ? `<div class="sb-user">${avatar(s.user)}<div class="u-meta"><div class="u-name">${esc(s.user.full_name || s.user.username)}</div><div class="u-sub">@${esc(s.user.username)}</div></div></div>
+      <button class="sb-link" data-logout title="Logout">${icon("logout")}<span class="sb-label">Logout</span></button>`
+    : `<a class="btn btn-primary btn-block" href="login.html">${icon("user")}<span class="sb-label">Login / Daftar</span></a>`;
+  const bActive = BOTTOM.findIndex((b) => b.match.includes(active));
+  host.innerHTML = `<div class="shell ${collapsed ? "collapsed" : ""}">
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <div class="sb-head">${brand()}<button class="btn btn-ghost btn-icon btn-sm sb-collapse" data-collapse aria-label="Ciutkan sidebar" title="Ciutkan sidebar">${icon("chevronLeft")}</button></div>
+      <nav class="sb-nav">${links}${isAdmin() ? `<div class="sb-group">Admin</div><a class="sb-link" href="admin.html">${icon("shield")}<span class="sb-label">Panel Admin</span></a>` : ""}</nav>
+      <div class="sb-foot"><div class="sb-status" data-sys-status><span class="dot"></span><span>System Online</span></div>${themeSwitcher()}${userBlock}</div>
+    </aside>
+    <div class="main">
+      <header class="topbar"><div class="row"><span class="tb-brand">${brand()}</span><h1 class="hide-mobile">${esc(title)}</h1></div>
+        <div class="row" style="gap:.4rem">${s ? `<span class="badge plain mono" title="Saldo">${icon("wallet", "")}&nbsp;<span data-balance>${rupiah(s.user.balance)}</span></span>
+          <div style="position:relative"><button class="btn btn-ghost btn-icon notif-btn" data-notif aria-label="Notifikasi">${icon("bell")}</button><div class="dropdown" data-notif-panel></div></div>` : `<a href="login.html" class="btn btn-primary btn-sm">Login</a>`}
+          <button class="btn btn-ghost btn-icon" data-theme-cycle aria-label="Ganti tema" style="display:var(--tc,inline-flex)">${icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun")}</button></div></header>
+      <main class="content" id="main">${content}</main>
+    </div>
+    <nav class="bottom-nav" aria-label="Navigasi bawah"><span class="bn-indicator" style="transform:translateX(${Math.max(bActive, 0) * 100}%);${bActive < 0 ? "opacity:0" : ""}"></span>
+      ${BOTTOM.map((b, i) => `<a href="${b.href}" class="bn-item ${i === bActive ? "active" : ""}" data-bn="${i}">${icon(b.icon)}<span>${b.label}</span></a>`).join("")}</nav>
+  </div>`;
+  document.body.classList.add("has-bottom-nav");
+  const style = document.createElement("style");
+  style.textContent = "@media(min-width:900px){[data-theme-cycle]{display:none!important}} .hide-mobile{display:none} @media(min-width:900px){.hide-mobile{display:block}} .badge svg{width:13px;height:13px} .badge.plain{color:var(--text)}";
+  document.head.appendChild(style);
+
+  $("[data-collapse]")?.addEventListener("click", async () => {
+    const sh = $(".shell"); sh.classList.toggle("collapsed");
+    const c = sh.classList.contains("collapsed"); localStorage.setItem("ayaka_sb", c ? "1" : "0");
+    if (currentSession()) patch("/api/me/settings", { sidebar_collapsed: c }).then(() => (currentSession().settings.sidebar_collapsed = c)).catch(() => {});
+  });
+  $("[data-logout]")?.addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari akun Anda?", "Logout")) logout(); });
+  $("[data-theme-cycle]")?.addEventListener("click", (e) => {
+    const order = ["system", "dark", "light"]; const cur = document.documentElement.dataset.themePref || "system";
+    const next = order[(order.indexOf(cur) + 1) % 3]; setTheme(next);
+    toast("Tema: " + { system: "Sistem", dark: "Gelap", light: "Terang" }[next]);
+    e.currentTarget.innerHTML = icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun");
+  });
+  // Animasi indikator bottom nav sebelum pindah halaman
+  $$(".bn-item").forEach((a) => a.addEventListener("click", () => {
+    const ind = $(".bn-indicator"); ind.style.opacity = 1; ind.style.transform = `translateX(${a.dataset.bn * 100}%)`;
+    $$(".bn-item").forEach((x) => x.classList.toggle("active", x === a));
+  }));
+  if (s) setupNotifications();
+}
+
+async function setupNotifications() {
+  const btn = $("[data-notif]"), panel = $("[data-notif-panel]");
+  if (!btn) return;
+  const load = async () => {
+    try {
+      const { data } = await get("/api/me/notifications");
+      const unread = data.filter((n) => !n.read).length;
+      btn.querySelector(".n-dot")?.remove();
+      if (unread) btn.insertAdjacentHTML("beforeend", '<span class="n-dot"></span>');
+      panel.innerHTML = `<div class="row-between" style="padding:.4rem .6rem .6rem"><strong>Notifikasi</strong>${unread ? '<button class="btn btn-ghost btn-sm" data-read-all>Tandai dibaca</button>' : ""}</div>` +
+        (data.length ? data.map((n) => `<a class="notif-item ${n.read ? "" : "unread"}" href="${esc(n.link || "#")}"><span class="n-title" style="font-weight:600">${esc(n.title)}</span>${n.body ? `<span class="muted">${esc(n.body)}</span>` : ""}<small class="faint">${ago(n.created_at)}</small></a>`).join("") : emptyState("Belum ada notifikasi", "", "bell"));
+      panel.querySelector("[data-read-all]")?.addEventListener("click", async (e) => { e.stopPropagation(); await post("/api/me/notifications/read-all"); load(); });
+    } catch { /* diam */ }
+  };
+  load();
+  btn.addEventListener("click", (e) => { e.stopPropagation(); panel.classList.toggle("open"); });
+  document.addEventListener("click", (e) => { if (!panel.contains(e.target)) panel.classList.remove("open"); });
+  setInterval(load, 30000);
+}
+export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.textContent = rupiah(v))); }
+
+/* ------------------------------------------------------------------ boot */
+const PAGES = {
+  landing: () => import("./products.js").then((m) => m.initLanding()),
+  products: () => import("./products.js").then((m) => m.initProducts()),
+  product: () => import("./products.js").then((m) => m.initProductDetail()),
+  login: () => import("./pages.js").then((m) => m.initLogin()),
+  dashboard: () => import("./pages.js").then((m) => m.initDashboard()),
+  transactions: () => import("./pages.js").then((m) => m.initTransactions()),
+  statistics: () => import("./pages.js").then((m) => m.initStatistics()),
+  topup: () => import("./pages.js").then((m) => m.initTopup()),
+  profile: () => import("./pages.js").then((m) => m.initProfile()),
+  settings: () => import("./pages.js").then((m) => m.initSettings()),
+  docs: () => import("./pages.js").then((m) => m.initDocs()),
+  maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
+  admin: () => import("./admin.js").then((m) => m.initAdmin()),
+};
+
+async function boot() {
+  const page = document.body.dataset.page;
+  const shell = document.body.dataset.shell;
+  const s = await loadSession();
+  if (s?.settings?.theme) applyTheme(s.settings.theme);
+  if (shell) {
+    if (document.body.dataset.auth === "required" && !s) {
+      location.replace("login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search));
+      return;
+    }
+    renderShell(shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell, document.body.dataset.title || "");
+  }
+  startStatusPolling();
+  if (page !== "admin") track();
+  try { await PAGES[page]?.(); }
+  catch (e) { console.error(e); toastError(e); }
+  observeReveal();
+}
+
+export function loadChartJs() {
+  if (window.Chart) return Promise.resolve(window.Chart);
+  return new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "js/vendor/chart.umd.min.js"; // Chart.js 4.4.4 (MIT), di-host sendiri
+    sc.onload = () => res(window.Chart); sc.onerror = () => rej(new Error("Chart.js gagal dimuat"));
+    document.head.appendChild(sc);
+  });
+}
+export function chartTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  const T = { text: v("--text"), muted: v("--muted"), border: v("--border-strong") || v("--border"), grid: v("--border"), card: v("--card"),
+    faint: v("--faint"), ok: v("--ok"), warn: v("--warn"), bad: v("--bad") };
+  T.fill = `color-mix(in srgb, ${T.text} 10%, transparent)`;
+  T.options = ({ stacked = false, money = false, legend = true } = {}) => ({
+    responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: legend, labels: { color: T.muted, boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { family: "Geist, Inter, sans-serif" } } },
+      tooltip: { callbacks: money ? { label: (c) => `${c.dataset.label}: ${rupiah(c.parsed.y)}` } : {} } },
+    scales: { x: { stacked, ticks: { color: T.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false }, border: { color: T.grid } },
+      y: { stacked, beginAtZero: true, ticks: { color: T.muted, precision: 0, callback: money ? (x) => (x >= 1000 ? "Rp" + (x / 1000).toLocaleString("id-ID") + "rb" : "Rp" + x) : undefined }, grid: { color: T.grid }, border: { display: false } } },
+  });
+  return T;
+}
+
+boot();

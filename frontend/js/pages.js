@@ -1,0 +1,337 @@
+// Halaman pengguna: login/daftar, dashboard, transaksi, statistik, top up, profil, pengaturan, docs, maintenance.
+import { get, patch, post, del, upload } from "./api.js";
+import { POLL_STATS_MS } from "./config.js";
+import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
+import { $, $$, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
+         loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
+         toast, toastError } from "./app.js";
+
+const safeNext = (n) => (n && /^[a-z0-9_-]+\.html(\?[\w=&%.\-]*)?$/i.test(n) ? n : null);
+const kpi = (label, value, ic, sub = "") => `<div class="card kpi"><span class="kpi-label">${icon(ic)}${esc(label)}</span><span class="kpi-value">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
+const pageHead = (title, sub, actions = "") => `<div class="page-head reveal"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}</div>${actions ? `<div class="row wrap">${actions}</div>` : ""}</div>`;
+const main = () => $("#main");
+
+/* =================================================================== LOGIN / DAFTAR */
+export async function initLogin() {
+  const params = new URLSearchParams(location.search);
+  const next = safeNext(params.get("next")) || "dashboard.html";
+  if (currentSession()) { location.replace(next); return; }
+  let mode = params.get("mode") === "register" ? "register" : "login";
+  const root = $("#app");
+  const render = () => {
+    root.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+      <div class="row-between">${brand()}<div class="segmented" role="group" aria-label="Tema">${["system", "dark", "light"].map((t) => `<button type="button" data-theme-set="${t}" aria-pressed="${(document.documentElement.dataset.themePref || "system") === t}" title="${{ system: "Sistem", dark: "Gelap", light: "Terang" }[t]}">${icon({ system: "monitor", dark: "moon", light: "sun" }[t])}<span class="sr-only">${t}</span></button>`).join("")}</div></div>
+      <div class="card stack">
+        <div class="tabs" role="tablist"><button class="tab" role="tab" data-mode="login" aria-selected="${mode === "login"}">Masuk</button><button class="tab" role="tab" data-mode="register" aria-selected="${mode === "register"}">Daftar</button></div>
+        <div><h2 class="h2">${mode === "login" ? "Selamat datang kembali" : "Buat akun baru"}</h2><p class="muted">${mode === "login" ? "Masuk untuk mengelola pesanan dan saldo Anda." : "Daftar gratis untuk mulai bertransaksi di AYAKA STORE."}</p></div>
+        <form id="auth-form" class="form-grid" novalidate>
+          ${mode === "register" ? `
+          <div class="field"><label for="full_name">Nama lengkap</label><input class="input" id="full_name" name="full_name" required minlength="2" maxlength="120" autocomplete="name"><div class="field-error"></div></div>
+          <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.]+" autocomplete="username"><div class="hint">3–30 karakter: huruf, angka, titik, garis bawah.</div><div class="field-error"></div></div>
+          <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" required maxlength="254" autocomplete="email"><div class="field-error"></div></div>` : `
+          <div class="field"><label for="login">Username atau email</label><input class="input" id="login" name="login" required maxlength="254" autocomplete="username" autofocus><div class="field-error"></div></div>`}
+          <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" required minlength="${mode === "register" ? 8 : 1}" maxlength="128" autocomplete="${mode === "register" ? "new-password" : "current-password"}">${mode === "register" ? '<div class="hint">Minimal 8 karakter, kombinasi huruf dan angka.</div>' : ""}<div class="field-error"></div></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">${mode === "login" ? "Masuk" : "Daftar"}</button>
+        </form>
+      </div>
+      <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div></div>`;
+    $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));
+    const form = $("#auth-form");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); showFieldErrors(form, null);
+      if (!form.reportValidity()) return;
+      const btn = form.querySelector("button[type=submit]"); setLoading(btn, true);
+      const fd = Object.fromEntries(new FormData(form));
+      try {
+        const s = mode === "login" ? await login(fd.login.trim(), fd.password) : await register({ ...fd, username: fd.username.trim(), email: fd.email.trim() });
+        if (s.settings?.theme) applyTheme(s.settings.theme);
+        toast(mode === "login" ? "Berhasil masuk" : "Akun dibuat", "", "success");
+        const admin = s.user.roles.includes("admin");
+        location.href = admin && !params.get("next") ? "admin.html" : next;
+      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); }
+    });
+  };
+  render();
+}
+
+/* =================================================================== DASHBOARD */
+export async function initDashboard() {
+  const s = currentSession();
+  main().innerHTML = pageHead(`Halo, ${s.user.full_name || s.user.username}`, "Ringkasan akun dan aktivitas transaksi Anda.", `<a class="btn btn-primary" href="products.html">${icon("cart")} Belanja</a>`) +
+    `<div class="grid-kpi reveal" id="kpis">${Array.from({ length: 6 }, () => '<div class="skeleton" style="height:96px;border-radius:14px"></div>').join("")}</div>
+     <div class="grid grid-2"><section class="card stack reveal"><div class="row-between"><h3 class="h3">Transaksi terbaru</h3><a class="btn btn-ghost btn-sm" href="transactions.html">Semua ${icon("arrowRight")}</a></div><div id="recent"></div></section>
+     <section class="card stack reveal"><h3 class="h3">Status akun</h3><dl class="kv" id="account"></dl><div class="divider"></div><div class="row wrap"><a class="btn btn-sm" href="profile.html">${icon("user")} Profil</a><a class="btn btn-sm" href="settings.html">${icon("key")} API Key</a><a class="btn btn-sm" href="topup.html">${icon("wallet")} Top Up</a></div></section></div>`;
+  const load = async () => {
+    const { data } = await get("/api/me/dashboard");
+    const st = data.stats; refreshBalance(data.balance);
+    $("#kpis").innerHTML = kpi("Saldo", rupiah(data.balance), "wallet") + kpi("Total transaksi", num(st.total_orders), "receipt") +
+      kpi("Total pengeluaran", rupiah(st.total_spent), "chart", "Hanya transaksi SUCCESS") + kpi("Berhasil", num(st.success_orders), "checkCircle") +
+      kpi("Pending / diproses", num(st.pending_orders), "clock") + kpi("Gagal / batal", num(st.failed_orders), "xCircle");
+    $("#recent").innerHTML = data.recent_orders.length ? `<div class="stack-sm">${data.recent_orders.map((o) => `<a class="row-between notif-item" href="transactions.html?order=${esc(o.id)}"><span class="row">${logo(o.product, "sm")}<span class="stack-sm" style="gap:0"><strong>${esc(o.product.name)}</strong><small class="faint">${esc(o.order_number)} · ${ago(o.created_at)}</small></span></span><span class="stack-sm" style="gap:.2rem;justify-items:end">${badge(o.status)}<small class="mono">${rupiah(o.total_amount)}</small></span></a>`).join("")}</div>` : emptyState("Belum ada transaksi", "Pesanan Anda akan muncul di sini.", "receipt");
+    $("#account").innerHTML = `<dt>Status</dt><dd>${badge(data.account.status === "AKTIF" ? "SUCCESS" : "FAILED").replace(/SUCCESS|FAILED/, data.account.status)}</dd><dt>Username</dt><dd>@${esc(s.user.username)}</dd><dt>Email</dt><dd>${esc(s.user.email)}</dd><dt>Bergabung</dt><dd>${dt(data.account.member_since, false)}</dd><dt>Notifikasi belum dibaca</dt><dd>${num(data.unread_notifications)}</dd>`;
+  };
+  try { await load(); } catch (e) { toastError(e); }
+  observeReveal();
+  setInterval(() => { if (!document.hidden) load().catch(() => {}); }, POLL_STATS_MS);
+}
+
+/* =================================================================== TRANSAKSI */
+export async function initTransactions() {
+  const params = new URLSearchParams(location.search);
+  let tab = params.get("tab") === "mutasi" ? "mutasi" : "orders", status = "", page = 1;
+  main().innerHTML = pageHead("Riwayat Transaksi", "Semua pesanan dan mutasi saldo tercatat permanen di database.") +
+    `<div class="card stack reveal"><div class="tabs" role="tablist"><button class="tab" data-tab="orders" role="tab">Pesanan</button><button class="tab" data-tab="mutasi" role="tab">Mutasi saldo</button></div>
+     <div class="chips" id="status-chips"></div><div id="tx-body"></div><div class="row-between" id="pager"></div></div>`;
+  const chips = $("#status-chips");
+  chips.innerHTML = ["", "PENDING", "PROCESSING", "SUCCESS", "FAILED", "CANCELLED"].map((s) => `<button class="chip" data-status="${s}" aria-pressed="${s === status}">${s || "Semua"}</button>`).join("");
+  chips.addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; status = c.dataset.status; page = 1; $$(".chip", chips).forEach((x) => x.setAttribute("aria-pressed", String(x === c))); load(); });
+  $$("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab; page = 1; load(); }));
+  const pager = (total, per) => {
+    const pages = Math.max(1, Math.ceil(total / per));
+    $("#pager").innerHTML = `<span class="hint">${num(total)} data · halaman ${page}/${pages}</span><div class="row"><button class="btn btn-sm" data-pg="-1" ${page <= 1 ? "disabled" : ""}>${icon("chevronLeft")}</button><button class="btn btn-sm" data-pg="1" ${page >= pages ? "disabled" : ""}>${icon("chevronRight")}</button></div>`;
+    $$("[data-pg]").forEach((b) => b.addEventListener("click", () => { page += Number(b.dataset.pg); load(); }));
+  };
+  const load = async () => {
+    $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    chips.classList.toggle("hidden", tab !== "orders");
+    const body = $("#tx-body"); body.innerHTML = '<div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div>';
+    try {
+      if (tab === "orders") {
+        const r = await get(`/api/me/orders?page=${page}&per_page=15${status ? "&status=" + status : ""}`);
+        body.innerHTML = r.data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>No. Pesanan</th><th>Produk</th><th>Paket</th><th>Status</th><th class="num">Total</th><th>Waktu</th><th></th></tr></thead><tbody>
+          ${r.data.map((o) => `<tr><td class="mono">${esc(o.order_number)}</td><td><span class="row">${logo(o.product, "sm")}${esc(o.product.name)}</span></td><td>${esc(o.items[0]?.package_name || "")} ${o.items[0]?.quantity > 1 ? "× " + num(o.items[0].quantity) : ""}</td><td>${badge(o.status)}</td><td class="num">${rupiah(o.total_amount)}</td><td>${dt(o.created_at)}</td><td><button class="btn btn-ghost btn-sm" data-open="${esc(o.id)}">Detail</button></td></tr>`).join("")}</tbody></table></div>`
+          : emptyState("Belum ada pesanan", status ? "Tidak ada pesanan dengan status ini." : "Pesanan Anda akan tercatat di sini.", "receipt");
+        $$("[data-open]", body).forEach((b) => b.addEventListener("click", () => openOrder(b.dataset.open, load)));
+        pager(r.meta.total ?? r.data.length, 15);
+      } else {
+        const r = await get(`/api/me/transactions?page=${page}&per_page=20`);
+        body.innerHTML = r.data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Waktu</th><th>Jenis</th><th>Keterangan</th><th class="num">Jumlah</th><th class="num">Saldo akhir</th></tr></thead><tbody>
+          ${r.data.map((t) => `<tr><td>${dt(t.created_at)}</td><td><span class="badge plain">${esc(t.type)}</span></td><td>${esc(t.description || "")}</td><td class="num" style="color:${t.amount < 0 ? "var(--bad)" : "var(--ok)"}">${t.amount < 0 ? "−" : "+"}${rupiah(Math.abs(t.amount))}</td><td class="num">${rupiah(t.balance_after)}</td></tr>`).join("")}</tbody></table></div>`
+          : emptyState("Belum ada mutasi saldo", "Penambahan dan pemotongan saldo akan tercatat di sini.", "wallet");
+        pager(r.meta.total ?? r.data.length, 20);
+      }
+    } catch (e) { body.innerHTML = emptyState("Gagal memuat", e.message, "alert"); }
+  };
+  await load(); observeReveal();
+  if (params.get("order")) openOrder(params.get("order"), load);
+  setInterval(() => { if (!document.hidden && !$(".modal-backdrop") && tab === "orders") load(); }, POLL_STATS_MS * 2);
+}
+
+async function openOrder(id, reload) {
+  let o;
+  try { o = (await get(`/api/me/orders/${encodeURIComponent(id)}`)).data; } catch (e) { toastError(e); return; }
+  const it = o.items[0] || {};
+  const target = Object.entries(o.target || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  const m = modal({ title: `Pesanan ${o.order_number}`, wide: true, body: `<div class="stack">
+    <div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product.name)}</strong><span>${badge(o.status)}</span></div></div>
+    <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd><dt>Harga</dt><dd>${rupiah(it.unit_price)}${it.pricing_mode === "PER_1000" ? " / 1.000" : ""}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd>${target}${o.note ? `<dt>Catatan</dt><dd>${esc(o.note)}</dd>` : ""}<dt>Dibuat</dt><dd>${dt(o.created_at)}</dd>${o.completed_at ? `<dt>Selesai</dt><dd>${dt(o.completed_at)}</dd>` : ""}
+      ${o.provider ? `<dt>Status provider</dt><dd>${esc(o.provider.status || "-")}${o.provider.remains != null ? ` · sisa ${num(o.provider.remains)}` : ""}</dd>` : ""}</dl>
+    ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail pengiriman dari admin</span><div class="secret-box" style="white-space:pre-wrap">${esc(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin</button></div>` : ""}
+    ${o.failure_reason ? `<div class="notice">${icon("alert")}<span>${esc(o.failure_reason)}</span></div>` : ""}
+    <div class="stack-sm"><span class="label">Riwayat status</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("") || '<span class="hint">-</span>'}</div></div></div>`,
+    foot: `${o.status === "PENDING" ? '<button class="btn btn-danger" data-cancel>Batalkan pesanan</button>' : ""}<button class="btn" data-close>Tutup</button>` });
+  m.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(o.delivery_note));
+  m.root.querySelector("[data-cancel]")?.addEventListener("click", async (e) => {
+    if (!(await confirmDialog("Batalkan pesanan?", "Saldo akan dikembalikan penuh ke akun Anda.", "Batalkan", true))) return;
+    setLoading(e.target, true);
+    try { await post(`/api/me/orders/${o.id}/cancel`); m.close(); toast("Pesanan dibatalkan", "Saldo telah dikembalikan.", "success"); const s = await loadSession(true); refreshBalance(s.user.balance); reload?.(); }
+    catch (err) { setLoading(e.target, false); toastError(err); }
+  });
+}
+
+/* =================================================================== STATISTIK */
+export async function initStatistics() {
+  let range = "7d"; let charts = [];
+  main().innerHTML = pageHead("Statistik", "Aktivitas transaksi Anda, dihitung langsung dari database.",
+    `<div class="segmented" role="group" aria-label="Rentang waktu">${["24h", "7d", "30d"].map((r) => `<button data-range="${r}" aria-pressed="${r === range}">${{ "24h": "24 jam", "7d": "7 hari", "30d": "30 hari" }[r]}</button>`).join("")}</div>`) +
+    `<div class="grid-kpi reveal" id="skpi"></div>
+     <div class="grid grid-2"><section class="card stack reveal"><h3 class="h3">Jumlah transaksi</h3><div class="chart-box"><canvas id="c-orders" aria-label="Grafik jumlah transaksi" role="img"></canvas></div></section>
+     <section class="card stack reveal"><h3 class="h3">Pengeluaran (SUCCESS)</h3><div class="chart-box"><canvas id="c-spend" aria-label="Grafik pengeluaran" role="img"></canvas></div></section></div>
+     <section class="card stack reveal"><h3 class="h3">Per kategori</h3><div id="by-cat"></div></section>
+     <p class="hint">Diperbarui otomatis setiap ${POLL_STATS_MS / 1000} detik.</p>`;
+  let Chart;
+  try { Chart = await loadChartJs(); } catch (e) { toastError(e); }
+  $$("[data-range]").forEach((b) => b.addEventListener("click", () => { range = b.dataset.range; $$("[data-range]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); load(true); }));
+  const load = async (rebuild = false) => {
+    const { data } = await get(`/api/me/stats?range=${range}`);
+    const S = data.series, sum = (a) => a.reduce((x, y) => x + y, 0);
+    $("#skpi").innerHTML = kpi("Transaksi", num(sum(S.total)), "receipt") + kpi("Berhasil", num(sum(S.success)), "checkCircle") + kpi("Pending", num(sum(S.pending)), "clock") + kpi("Pengeluaran", rupiah(sum(S.revenue)), "wallet");
+    $("#by-cat").innerHTML = data.by_category.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Kategori</th><th class="num">Pesanan</th><th class="num">Pengeluaran</th></tr></thead><tbody>${data.by_category.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${num(c.orders)}</td><td class="num">${rupiah(c.spent)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Belum ada data", "Statistik muncul setelah Anda bertransaksi.", "chart");
+    if (!Chart) return;
+    if (rebuild || !charts.length) {
+      charts.forEach((c) => c.destroy());
+      const T = chartTheme();
+      charts = [
+        new Chart($("#c-orders"), { type: "bar", data: { labels: S.labels, datasets: [
+          { label: "Berhasil", data: S.success, backgroundColor: T.text, borderRadius: 4, stack: "s" },
+          { label: "Pending", data: S.pending, backgroundColor: T.muted, borderRadius: 4, stack: "s" },
+          { label: "Gagal", data: S.failed, backgroundColor: T.border, borderRadius: 4, stack: "s" }] }, options: T.options({ stacked: true }) }),
+        new Chart($("#c-spend"), { type: "line", data: { labels: S.labels, datasets: [{ label: "Pengeluaran", data: S.revenue, borderColor: T.text, backgroundColor: T.fill, fill: true, tension: .35, pointRadius: 0 }] }, options: T.options({ money: true }) }),
+      ];
+    } else {
+      charts[0].data.labels = S.labels; [S.success, S.pending, S.failed].forEach((d, i) => (charts[0].data.datasets[i].data = d)); charts[0].update("none");
+      charts[1].data.labels = S.labels; charts[1].data.datasets[0].data = S.revenue; charts[1].update("none");
+    }
+  };
+  try { await load(true); } catch (e) { toastError(e); }
+  addEventListener("ayaka:theme", () => load(true).catch(() => {}));
+  setInterval(() => { if (!document.hidden) load().catch(() => {}); }, POLL_STATS_MS);
+  observeReveal();
+}
+
+/* =================================================================== TOP UP SALDO */
+export async function initTopup() {
+  main().innerHTML = pageHead("Top Up Saldo", "Penambahan saldo melalui payment gateway.") + `<div id="topup-body"></div>`;
+  try {
+    const { data } = await get("/api/topup");
+    const hist = data.history.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Referensi</th><th>Status</th><th class="num">Jumlah</th><th>Waktu</th></tr></thead><tbody>${data.history.map((h) => `<tr><td class="mono">${esc(h.reference)}</td><td>${badge(h.status)}</td><td class="num">${rupiah(h.amount)}</td><td>${dt(h.created_at)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Belum ada riwayat top up", "", "wallet");
+    if (data.status === "COMING_SOON") {
+      $("#topup-body").innerHTML = `<section class="card reveal" style="text-align:center;padding:3rem 1.5rem"><div class="big-icon">${icon("wallet")}</div>${badge("COMING_SOON")}<h3 class="h2" style="margin-top:1rem">Top Up Saldo segera hadir</h3>
+        <p class="muted" style="max-width:520px;margin:.6rem auto 0">Integrasi payment gateway sedang disiapkan. Kami tidak memproses pembayaran apa pun sampai gateway resmi aktif. Untuk sementara, penambahan saldo dapat dilakukan melalui admin dan tercatat di mutasi saldo Anda.</p>
+        <div class="row wrap" style="justify-content:center;margin-top:1.5rem"><a class="btn" href="transactions.html?tab=mutasi">${icon("receipt")} Lihat mutasi saldo</a><a class="btn btn-primary" href="products.html">${icon("cart")} Jelajahi produk</a></div></section>
+        <section class="card stack reveal"><h3 class="h3">Riwayat top up</h3>${hist}</section>`;
+    } else {
+      $("#topup-body").innerHTML = `<section class="card stack reveal"><h3 class="h3">Pilih metode</h3><form id="topup-form" class="form-grid">
+        <div class="field"><label for="method">Metode pembayaran</label><select class="select" id="method" name="method_code" required>${data.methods.map((m) => `<option value="${esc(m.code)}">${esc(m.name)} (${rupiah(m.min)}–${rupiah(m.max)})</option>`).join("")}</select></div>
+        <div class="field"><label for="amount">Nominal</label><input class="input" id="amount" name="amount" type="number" min="1000" step="1000" required><div class="field-error"></div></div>
+        <button class="btn btn-primary" type="submit">Lanjutkan pembayaran</button></form></section><section class="card stack reveal"><h3 class="h3">Riwayat top up</h3>${hist}</section>`;
+      $("#topup-form").addEventListener("submit", async (e) => {
+        e.preventDefault(); const f = e.target, btn = f.querySelector("button"); setLoading(btn, true);
+        try { const { data: r } = await post("/api/topup", { method_code: f.method_code.value, amount: Number(f.amount.value) }); if (r.checkout_url) location.href = r.checkout_url; }
+        catch (err) { setLoading(btn, false); showFieldErrors(f, err); toastError(err); }
+      });
+    }
+  } catch (e) { $("#topup-body").innerHTML = emptyState("Gagal memuat", e.message, "alert"); }
+  observeReveal();
+}
+
+/* =================================================================== PROFIL */
+export async function initProfile() {
+  const render = () => {
+    const u = currentSession().user;
+    main().innerHTML = pageHead("Profil", "Informasi akun Anda.") + `<div class="grid grid-2">
+      <section class="card stack reveal" style="align-content:start"><div class="row" style="gap:1rem">${avatar(u, "xl")}<div class="stack-sm" style="gap:.15rem"><strong style="font-size:1.1rem">${esc(u.full_name || u.username)}</strong><span class="muted">@${esc(u.username)}</span><span class="hint">Bergabung ${dt(u.created_at, false)}</span></div></div>
+        <div><input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" class="sr-only"><label for="avatar-file" class="btn btn-sm" role="button" tabindex="0">${icon("upload")} Ganti foto profil</label><p class="hint" style="margin-top:.5rem">PNG, JPG, atau WEBP. Maksimal 2 MB. Disimpan di penyimpanan persisten.</p></div>
+        <dl class="kv"><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Verifikasi email</dt><dd>${u.email_verified ? "Terverifikasi" : "Belum diverifikasi"}</dd><dt>Saldo</dt><dd data-balance>${rupiah(u.balance)}</dd><dt>Peran</dt><dd>${esc(u.roles.join(", "))}</dd></dl></section>
+      <section class="card stack reveal"><h3 class="h3">Edit profil</h3><form id="profile-form" class="form-grid" novalidate>
+        <div class="field"><label for="full_name">Nama lengkap</label><input class="input" id="full_name" name="full_name" maxlength="120" value="${esc(u.full_name || "")}" required minlength="2"><div class="field-error"></div></div>
+        <div class="field"><label for="phone">Nomor telepon</label><input class="input" id="phone" name="phone" inputmode="tel" maxlength="32" value="${esc(u.phone || "")}" placeholder="+62…"><div class="field-error"></div></div>
+        <div class="field"><label for="bio">Bio</label><textarea class="textarea" id="bio" name="bio" maxlength="280">${esc(u.bio || "")}</textarea><div class="field-error"></div></div>
+        <div class="row"><button class="btn btn-primary" type="submit">Simpan perubahan</button><a class="btn btn-ghost" href="settings.html">${icon("settings")} Pengaturan akun</a></div></form></section></div>`;
+    $("label[for=avatar-file]").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#avatar-file").click(); } });
+    $("#avatar-file").addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 2 * 1024 * 1024) { toast("File terlalu besar", "Maksimal 2 MB", "error"); return; }
+      if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast("Format tidak didukung", "Gunakan PNG, JPG, atau WEBP", "error"); return; }
+      try { const { data } = await upload("/api/me/avatar", f); updateSessionUser({ avatar_url: data.avatar_url }); toast("Foto profil diperbarui", "", "success"); render(); $$(".sb-user .avatar").forEach((a) => (a.outerHTML = avatar(currentSession().user))); }
+      catch (err) { toastError(err); }
+    });
+    $("#profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault(); const f = e.target; if (!f.reportValidity()) return; const btn = f.querySelector("[type=submit]"); setLoading(btn, true);
+      try { const { data } = await patch("/api/me/profile", { full_name: f.full_name.value.trim(), phone: f.phone.value.trim() || null, bio: f.bio.value.trim() || null }); updateSessionUser(data.user); toast("Profil disimpan", "", "success"); render(); }
+      catch (err) { setLoading(btn, false); showFieldErrors(f, err); toastError(err); }
+    });
+    observeReveal();
+  };
+  render();
+}
+
+/* =================================================================== PENGATURAN */
+const SCOPES = { "services:read": "Lihat layanan", "orders:read": "Lihat pesanan", "orders:write": "Buat pesanan", "balance:read": "Lihat saldo" };
+export async function initSettings() {
+  const s = currentSession();
+  main().innerHTML = pageHead("Pengaturan", "Tampilan, keamanan, sesi login, dan API key.") + `
+    <section class="card stack reveal"><h3 class="h3">Tampilan</h3>
+      <div class="row-between wrap"><div><strong>Tema</strong><p class="hint">Disimpan ke akun Anda dan tetap berlaku setelah refresh di perangkat mana pun.</p></div>
+        <div class="segmented" role="group" aria-label="Tema">${[["system", "monitor", "Sistem"], ["dark", "moon", "Gelap"], ["light", "sun", "Terang"]].map(([v, i, l]) => `<button type="button" data-theme-set="${v}" aria-pressed="${(s.settings.theme || "system") === v}">${icon(i)} ${l}</button>`).join("")}</div></div>
+      <div class="divider"></div>
+      <div class="row-between"><div><strong>Sidebar ringkas</strong><p class="hint">Tampilkan sidebar dalam mode ikon di desktop.</p></div><label class="switch"><input type="checkbox" id="sb-collapsed" ${s.settings.sidebar_collapsed ? "checked" : ""}><span></span></label></div>
+      <div class="row-between"><div><strong>Notifikasi pesanan</strong><p class="hint">Tampilkan notifikasi saat status pesanan berubah.</p></div><label class="switch"><input type="checkbox" id="notify" ${s.settings.notify_order_email ? "checked" : ""}><span></span></label></div></section>
+    <section class="card stack reveal"><h3 class="h3">Ganti password</h3><form id="pw-form" class="form-grid" novalidate style="max-width:460px">
+      <div class="field"><label for="current_password">Password saat ini</label><input class="input" type="password" id="current_password" name="current_password" required autocomplete="current-password"><div class="field-error"></div></div>
+      <div class="field"><label for="new_password">Password baru</label><input class="input" type="password" id="new_password" name="new_password" required minlength="8" autocomplete="new-password"><div class="field-error"></div></div>
+      <div class="field"><label for="confirm">Ulangi password baru</label><input class="input" type="password" id="confirm" name="confirm" required minlength="8" autocomplete="new-password"><div class="field-error"></div></div>
+      <button class="btn btn-primary" type="submit" style="justify-self:start">Perbarui password</button></form></section>
+    <section class="card stack reveal"><div class="row-between"><h3 class="h3">Sesi login aktif</h3><button class="btn btn-sm btn-danger" data-logout-all>Keluar</button></div><div id="sessions"></div></section>
+    <section class="card stack reveal"><div class="row-between wrap"><div><h3 class="h3">API Key</h3><p class="hint">Integrasikan AYAKA STORE ke aplikasi Anda. <a href="docs.html">Baca dokumentasi API & PHP SDK</a>.</p></div><button class="btn btn-primary btn-sm" data-new-key>${icon("plus")} Buat API key</button></div><div id="keys"></div></section>`;
+
+  const saveSetting = async (body) => { try { const { data } = await patch("/api/me/settings", body); Object.assign(currentSession().settings, data); toast("Pengaturan disimpan", "", "success"); } catch (e) { toastError(e); } };
+  $("#sb-collapsed").addEventListener("change", (e) => { $(".shell")?.classList.toggle("collapsed", e.target.checked); localStorage.setItem("ayaka_sb", e.target.checked ? "1" : "0"); saveSetting({ sidebar_collapsed: e.target.checked }); });
+  $("#notify").addEventListener("change", (e) => saveSetting({ notify_order_email: e.target.checked }));
+  $("[data-logout-all]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari sesi ini?", "Logout")) logout(); });
+
+  $("#pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = e.target; showFieldErrors(f, null); if (!f.reportValidity()) return;
+    if (f.new_password.value !== f.confirm.value) { showFieldErrors(f, { details: [{ field: "confirm", message: "Konfirmasi password tidak sama" }] }); return; }
+    const btn = f.querySelector("[type=submit]"); setLoading(btn, true);
+    try { await changePassword(f.current_password.value, f.new_password.value); f.reset(); toast("Password diperbarui", "Sesi lain telah dikeluarkan.", "success"); loadSessions(); }
+    catch (err) { showFieldErrors(f, err); toastError(err); } finally { setLoading(btn, false); }
+  });
+
+  const loadSessions = async () => {
+    try {
+      const { data } = await get("/api/auth/sessions");
+      $("#sessions").innerHTML = data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Perangkat</th><th>IP</th><th>Aktif terakhir</th><th></th></tr></thead><tbody>${data.map((x) => `<tr><td style="max-width:320px;white-space:normal">${esc((x.user_agent || "Tidak diketahui").slice(0, 120))} ${x.current ? '<span class="badge success">Sesi ini</span>' : ""}</td><td class="mono">${esc(x.ip_address || "-")}</td><td>${ago(x.last_seen_at)}</td><td>${x.current ? "" : `<button class="btn btn-sm" data-revoke-session="${esc(x.id)}">Cabut</button>`}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Tidak ada sesi", "", "lock");
+      $$("[data-revoke-session]").forEach((b) => b.addEventListener("click", async () => { try { await del(`/api/auth/sessions/${b.dataset.revokeSession}`); toast("Sesi dicabut", "", "success"); loadSessions(); } catch (e) { toastError(e); } }));
+    } catch (e) { $("#sessions").innerHTML = emptyState("Gagal memuat sesi", e.message, "alert"); }
+  };
+
+  const showSecret = (k) => modal({ title: "API key baru", body: `<div class="stack"><div class="notice">${icon("alert")}<span>${esc(k.warning)}</span></div><div class="secret-box" id="secret">${esc(k.api_key)}</div><dl class="kv"><dt>Nama</dt><dd>${esc(k.name)}</dd><dt>Scope</dt><dd>${k.scopes.map(esc).join(", ")}</dd><dt>Rate limit</dt><dd>${k.rate_limit_per_minute}/menit</dd></dl></div>`,
+    foot: `<button class="btn" data-copy-secret>${icon("copy")} Salin</button><button class="btn btn-primary" data-close>Saya sudah menyimpannya</button>`,
+    onOpen: (m) => m.root.querySelector("[data-copy-secret]").addEventListener("click", () => copyText(k.api_key)) });
+
+  const loadKeys = async () => {
+    try {
+      const { data } = await get("/api/me/api-keys");
+      $("#keys").innerHTML = data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nama</th><th>Key</th><th>Scope</th><th>Status</th><th>Dibuat</th><th>Terakhir dipakai</th><th>Limit</th><th></th></tr></thead><tbody>${data.map((k) => `<tr><td>${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td style="white-space:normal;max-width:220px">${k.scopes.map((x) => `<span class="badge plain">${esc(x)}</span>`).join(" ")}</td><td>${badge(k.status === "ACTIVE" ? "SUCCESS" : "CANCELLED").replace(/SUCCESS|CANCELLED/, k.status)}</td><td>${dt(k.created_at, false)}</td><td>${k.last_used_at ? ago(k.last_used_at) : "Belum pernah"}</td><td>${k.rate_limit_per_minute}/mnt</td><td class="row" style="gap:.3rem">${k.status === "ACTIVE" ? `<button class="btn btn-sm" data-regen="${esc(k.id)}" title="Regenerasi">${icon("refresh")}</button><button class="btn btn-sm btn-danger" data-revoke="${esc(k.id)}">Cabut</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Belum ada API key", "Buat API key untuk mengakses REST API AYAKA STORE.", "key");
+      $$("[data-revoke]").forEach((b) => b.addEventListener("click", async () => { if (!(await confirmDialog("Cabut API key?", "Aplikasi yang memakai key ini akan langsung kehilangan akses.", "Cabut", true))) return; try { await post(`/api/me/api-keys/${b.dataset.revoke}/revoke`); toast("API key dicabut", "", "success"); loadKeys(); } catch (e) { toastError(e); } }));
+      $$("[data-regen]").forEach((b) => b.addEventListener("click", async () => { if (!(await confirmDialog("Regenerasi API key?", "Key lama akan dicabut dan diganti key baru dengan scope yang sama.", "Regenerasi", true))) return; try { const { data: k } = await post(`/api/me/api-keys/${b.dataset.regen}/regenerate`); showSecret(k); loadKeys(); } catch (e) { toastError(e); } }));
+    } catch (e) { $("#keys").innerHTML = emptyState("Gagal memuat API key", e.message, "alert"); }
+  };
+  $("[data-new-key]").addEventListener("click", () => {
+    const m = modal({ title: "Buat API key", body: `<form id="key-form" class="form-grid" novalidate>
+      <div class="field"><label for="k-name">Nama key</label><input class="input" id="k-name" name="name" required minlength="2" maxlength="80" placeholder="mis. Website reseller" autofocus><div class="field-error"></div></div>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Scope / izin</legend><div class="stack-sm">${Object.entries(SCOPES).map(([k, l]) => `<label class="check"><input type="checkbox" name="scopes" value="${k}" checked> <span><span class="mono">${k}</span> — ${l}</span></label>`).join("")}</div></fieldset>
+      <div class="field"><label for="k-rl">Rate limit (request/menit)</label><input class="input" id="k-rl" name="rate_limit_per_minute" type="number" min="1" max="600" value="60" required><div class="field-error"></div></div></form>`,
+      foot: `<button class="btn" data-close>Batal</button><button class="btn btn-primary" data-create>Buat key</button>` });
+    m.root.querySelector("[data-create]").addEventListener("click", async (e) => {
+      const f = m.root.querySelector("#key-form"); if (!f.reportValidity()) return;
+      const scopes = $$("input[name=scopes]:checked", f).map((i) => i.value); if (!scopes.length) { toast("Pilih minimal satu scope", "", "error"); return; }
+      setLoading(e.target, true);
+      try { const { data } = await post("/api/me/api-keys", { name: f.name.value.trim(), scopes, rate_limit_per_minute: Number(f.rate_limit_per_minute.value) }); m.close(); showSecret(data); loadKeys(); }
+      catch (err) { setLoading(e.target, false); showFieldErrors(f, err); toastError(err); }
+    });
+  });
+  loadSessions(); loadKeys(); observeReveal();
+}
+
+/* =================================================================== DOKUMENTASI API */
+export async function initDocs() {
+  const base = location.origin;
+  $$("[data-base-url]").forEach((el) => (el.textContent = base));
+  $$("pre").forEach((pre) => {
+    pre.style.position = "relative";
+    const b = document.createElement("button"); b.className = "btn btn-sm btn-ghost"; b.type = "button";
+    b.style.cssText = "position:absolute;top:.4rem;right:.4rem"; b.innerHTML = icon("copy"); b.setAttribute("aria-label", "Salin kode");
+    b.addEventListener("click", () => copyText(pre.innerText.trim())); pre.appendChild(b);
+  });
+  // Navigasi daftar isi aktif
+  const links = $$("[data-toc] a");
+  const io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) links.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === "#" + en.target.id)); }), { rootMargin: "-30% 0px -60% 0px" });
+  $$(".docs section[id]").forEach((s) => io.observe(s));
+}
+
+/* =================================================================== MAINTENANCE */
+export async function initMaintenance() {
+  const check = async () => {
+    try {
+      const { data } = await get("/api/status");
+      const m = data.maintenance;
+      $("#mt-msg").textContent = m.message || "Kami sedang melakukan pemeliharaan sistem. Silakan kembali beberapa saat lagi.";
+      $("#mt-eta").textContent = m.until ? `Perkiraan selesai: ${dt(m.until)}` : "";
+      if (!m.enabled) { $("#mt-state").textContent = "Sistem kembali online. Mengalihkan…"; setTimeout(() => location.replace("index.html"), 800); }
+    } catch { $("#mt-state").textContent = "Server belum dapat dijangkau. Mencoba lagi…"; }
+  };
+  check(); setInterval(check, 8000);
+  $("[data-retry]")?.addEventListener("click", check);
+}

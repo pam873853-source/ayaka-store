@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dokumentasi API & PHP SDK — AYAKA STORE</title>
+<meta name="description" content="AYAKA STORE — platform produk digital: aplikasi premium, top up game, dan SMM panel.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#090909">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="js/theme-init.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="docs" data-shell="docs" data-title="Dokumentasi API">
+<div id="app"><div class="docs-layout">
+<nav class="toc card" data-toc aria-label="Daftar isi"><strong style="padding:.35rem .6rem">Dokumentasi</strong>
+<a href="#intro">Pendahuluan</a><a href="#auth">Autentikasi</a><a href="#format">Format response</a><a href="#services">Layanan</a><a href="#balance">Saldo</a><a href="#order">Buat pesanan</a><a href="#status">Status pesanan</a><a href="#orders">Riwayat pesanan</a><a href="#errors">Kode error</a><a href="#php">PHP SDK</a><a href="#limit">Rate limit</a></nav>
+<div class="docs">
+<section id="intro" class="card stack"><span class="eyebrow">REST API v1</span><h2 class="h2">Dokumentasi API AYAKA STORE</h2>
+<p>API memungkinkan Anda mengambil daftar layanan, mengecek saldo, membuat pesanan, dan memantau status secara terprogram. Base URL: <code data-base-url>https://domain-anda.vercel.app</code><code>/api/v1</code>. Semua request & response menggunakan JSON (UTF-8).</p>
+<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Buat API key di <a href="settings.html">Pengaturan → API Key</a>. Key hanya ditampilkan sekali dan disimpan di server dalam bentuk hash SHA-256.</span></div></section>
+<section id="auth" class="card stack"><h3 class="h3">Autentikasi</h3><p>Kirim API key (format <code>ayaka_live_xxx</code>) melalui salah satu header berikut:</p>
+<pre><code>Authorization: Bearer ayaka_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+X-API-Key: ayaka_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</code></pre>
+<p>Scope yang tersedia: <code>services:read</code>, <code>orders:read</code>, <code>orders:write</code>, <code>balance:read</code>. Request tanpa scope yang sesuai ditolak dengan <code>403 INSUFFICIENT_SCOPE</code>.</p>
+<span class="label">Contoh cURL</span><pre><code>curl -X GET "https://domain-anda.vercel.app/api/v1/services" \
+  -H "Authorization: Bearer ayaka_live_xxx" \
+  -H "Accept: application/json"</code></pre>
+<span class="label">Contoh PHP (cURL native)</span><pre><code>&lt;?php
+$ch = curl_init(&quot;https://domain-anda.vercel.app/api/v1/services&quot;);
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER =&gt; true,
+    CURLOPT_HTTPHEADER =&gt; [
+        &quot;Authorization: Bearer ayaka_live_xxx&quot;,
+        &quot;Accept: application/json&quot;,
+    ],
+]);
+$response = json_decode(curl_exec($ch), true);
+curl_close($ch);
+print_r($response);</code></pre></section>
+<section id="format" class="card stack"><h3 class="h3">Format response</h3><p>Sukses:</p><pre><code>{&quot;success&quot;: true, &quot;data&quot;: {}, &quot;meta&quot;: {&quot;request_id&quot;: &quot;...&quot;}}</code></pre><p>Error:</p><pre><code>{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {&quot;code&quot;: &quot;VALIDATION_ERROR&quot;, &quot;message&quot;: &quot;Invalid request&quot;, &quot;details&quot;: [{&quot;field&quot;: &quot;quantity&quot;, &quot;message&quot;: &quot;Jumlah harus antara 1 dan 1&quot;}]},
+  &quot;meta&quot;: {&quot;request_id&quot;: &quot;req_…&quot;}
+}</code></pre><p>Setiap response menyertakan header <code>X-Request-ID</code> yang sama dengan <code>meta.request_id</code>.</p></section>
+<section id="services" class="stack"><h3 class="h3">Layanan</h3>
+<div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/services</span><span class="badge plain">scope: services:read</span></div><p>Daftar layanan (paket) yang sedang AVAILABLE beserta harga dan stok dari database.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>category</td><td>string</td><td>Tidak</td><td style='white-space:normal'>app-premium | game-topup | smm-panel</td></tr></tbody></table></div>
+<span class='label'>Contoh request</span><pre><code>curl &quot;https://domain-anda.vercel.app/api/v1/services?category=app-premium&quot; -H &quot;X-API-Key: ayaka_live_xxx&quot;</code></pre><span class='label'>Contoh response</span><pre><code>{
+  &quot;success&quot;: true,
+  &quot;data&quot;: [
+    {
+      &quot;id&quot;: &quot;8f0c2a7e-5d1b-4c0e-9a51-2b7f3c9d1e44&quot;,
+      &quot;name&quot;: &quot;Alight Motion Pro — 1 Bulan&quot;,
+      &quot;product&quot;: &quot;Alight Motion Pro&quot;,
+      &quot;product_slug&quot;: &quot;alight-motion&quot;,
+      &quot;category&quot;: &quot;app-premium&quot;,
+      &quot;pricing_mode&quot;: &quot;FIXED&quot;,
+      &quot;price&quot;: 15000.0,
+      &quot;min&quot;: 1, &quot;max&quot;: 1,
+      &quot;duration&quot;: &quot;30 hari&quot;,
+      &quot;stock&quot;: 12,
+      &quot;fields&quot;: [{&quot;key&quot;: &quot;email&quot;, &quot;label&quot;: &quot;Email akun&quot;, &quot;type&quot;: &quot;email&quot;, &quot;required&quot;: true}],
+      &quot;description&quot;: null
+    }
+  ],
+  &quot;meta&quot;: {&quot;request_id&quot;: &quot;req_5f2c…&quot;, &quot;count&quot;: 1}
+}</code></pre></div>
+<div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/services/{id}</span><span class="badge plain">scope: services:read</span></div><p>Detail satu layanan berdasarkan ID.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>id</td><td>uuid (path)</td><td>Ya</td><td style='white-space:normal'>ID layanan dari /services</td></tr></tbody></table></div>
+</div></section>
+<section id="balance" class="stack"><div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/balance</span><span class="badge plain">scope: balance:read</span></div><p>Saldo akun pemilik API key.</p>
+<span class='label'>Contoh response</span><pre><code>{&quot;success&quot;: true, &quot;data&quot;: {&quot;balance&quot;: 250000.0, &quot;currency&quot;: &quot;IDR&quot;}, &quot;meta&quot;: {&quot;request_id&quot;: &quot;…&quot;}}</code></pre></div></section>
+<section id="order" class="stack"><div class="card stack"><div class="endpoint"><span class="method post">POST</span><span>/api/v1/order</span><span class="badge plain">scope: orders:write</span></div><p>Membuat pesanan. Stok dan saldo divalidasi serta dipotong secara atomik dalam satu transaksi database. Status awal PENDING (manual) atau PROCESSING (diteruskan ke provider). Tidak ada pesanan yang langsung berstatus SUCCESS tanpa konfirmasi admin/provider.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>service</td><td>uuid</td><td>Ya</td><td style='white-space:normal'>ID layanan</td></tr><tr><td>quantity</td><td>integer</td><td>Tidak (default 1)</td><td style='white-space:normal'>Harus di antara min dan max layanan</td></tr><tr><td>target</td><td>object</td><td>Sesuai fields</td><td style='white-space:normal'>Data tujuan, mis. {{"email": "…"}} atau {{"username": "…"}}</td></tr><tr><td>link</td><td>string</td><td>SMM</td><td style='white-space:normal'>URL target untuk layanan SMM (alias target.link)</td></tr><tr><td>idempotency_key</td><td>string</td><td>Disarankan</td><td style='white-space:normal'>Kunci unik per pesanan; request ulang dengan kunci sama mengembalikan pesanan yang sama</td></tr></tbody></table></div>
+<span class='label'>Contoh request</span><pre><code>curl -X POST &quot;https://domain-anda.vercel.app/api/v1/order&quot; \
+  -H &quot;Authorization: Bearer ayaka_live_xxx&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;service&quot;:&quot;8f0c2a7e-5d1b-4c0e-9a51-2b7f3c9d1e44&quot;,&quot;quantity&quot;:1,&quot;target&quot;:{&quot;email&quot;:&quot;pelanggan@example.com&quot;},&quot;idempotency_key&quot;:&quot;inv-2026-0001&quot;}&#x27; </code></pre><span class='label'>Contoh response</span><pre><code>{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;id&quot;: &quot;0d9b6c1a-…&quot;,
+    &quot;order_number&quot;: &quot;AYK-20261210-7Q2KX9&quot;,
+    &quot;status&quot;: &quot;PENDING&quot;,
+    &quot;total_amount&quot;: 15000.0,
+    &quot;source&quot;: &quot;API&quot;,
+    &quot;product&quot;: {&quot;name&quot;: &quot;Alight Motion Pro&quot;, &quot;slug&quot;: &quot;alight-motion&quot;, &quot;category&quot;: &quot;app-premium&quot;},
+    &quot;items&quot;: [{&quot;package_name&quot;: &quot;1 Bulan&quot;, &quot;pricing_mode&quot;: &quot;FIXED&quot;, &quot;unit_price&quot;: 15000.0, &quot;quantity&quot;: 1, &quot;subtotal&quot;: 15000.0}],
+    &quot;target&quot;: {&quot;email&quot;: &quot;pelanggan@example.com&quot;},
+    &quot;delivery_note&quot;: null,
+    &quot;created_at&quot;: &quot;2026-12-10T08:15:00Z&quot;
+  },
+  &quot;meta&quot;: {&quot;request_id&quot;: &quot;req_9a1d…&quot;}
+}</code></pre></div></section>
+<section id="status" class="stack"><div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/order/{id}</span><span class="badge plain">scope: orders:read</span></div><p>Status pesanan berdasarkan UUID atau nomor pesanan (AYK-…). Pesanan provider berstatus PROCESSING otomatis disinkronkan.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>id</td><td>string (path)</td><td>Ya</td><td style='white-space:normal'>UUID atau order_number</td></tr></tbody></table></div>
+</div>
+<div class="card stack"><h3 class="h3">Status pesanan</h3><div class="table-wrap"><table class="table params"><tbody><tr><td>PENDING</td><td style="white-space:normal">Pesanan diterima, saldo telah dipotong, menunggu diproses admin.</td></tr><tr><td>PROCESSING</td><td style="white-space:normal">Sedang diproses admin atau provider.</td></tr><tr><td>SUCCESS</td><td style="white-space:normal">Dikonfirmasi selesai oleh admin/provider. Detail di <code>delivery_note</code>.</td></tr><tr><td>FAILED</td><td style="white-space:normal">Gagal; saldo dan stok dikembalikan otomatis.</td></tr><tr><td>CANCELLED</td><td style="white-space:normal">Dibatalkan; saldo dan stok dikembalikan otomatis.</td></tr></tbody></table></div></div></section>
+<section id="orders" class="stack"><div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/orders</span><span class="badge plain">scope: orders:read</span></div><p>Riwayat pesanan milik pemilik API key (terbaru dahulu).</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>status</td><td>string</td><td>Tidak</td><td style='white-space:normal'>PENDING | PROCESSING | SUCCESS | FAILED | CANCELLED</td></tr><tr><td>page</td><td>integer</td><td>Tidak</td><td style='white-space:normal'>Default 1</td></tr><tr><td>per_page</td><td>integer</td><td>Tidak</td><td style='white-space:normal'>1–100, default 20</td></tr></tbody></table></div>
+</div></section>
+<section id="errors" class="card stack"><h3 class="h3">Kode error</h3><div class="table-wrap"><table class="table params"><thead><tr><th>Kode</th><th>HTTP</th><th>Keterangan</th></tr></thead><tbody><tr><td>BAD_REQUEST</td><td>400</td><td style='white-space:normal'>Request tidak dapat diproses.</td></tr><tr><td>INVALID_API_KEY</td><td>401</td><td style='white-space:normal'>API key tidak ada, salah format, tidak valid, atau dicabut.</td></tr><tr><td>INSUFFICIENT_BALANCE</td><td>402</td><td style='white-space:normal'>Saldo tidak mencukupi untuk pesanan.</td></tr><tr><td>INSUFFICIENT_SCOPE</td><td>403</td><td style='white-space:normal'>API key tidak memiliki scope yang dibutuhkan.</td></tr><tr><td>ACCOUNT_DISABLED</td><td>403</td><td style='white-space:normal'>Akun pemilik API key dinonaktifkan.</td></tr><tr><td>SERVICE_NOT_FOUND</td><td>404</td><td style='white-space:normal'>Layanan tidak ditemukan atau tidak tersedia.</td></tr><tr><td>ORDER_NOT_FOUND</td><td>404</td><td style='white-space:normal'>Pesanan tidak ditemukan atau bukan milik Anda.</td></tr><tr><td>PACKAGE_NOT_FOUND</td><td>404</td><td style='white-space:normal'>Paket tidak ditemukan atau tidak aktif.</td></tr><tr><td>OUT_OF_STOCK</td><td>409</td><td style='white-space:normal'>Stok tidak mencukupi.</td></tr><tr><td>PRODUCT_COMING_SOON</td><td>409</td><td style='white-space:normal'>Produk belum dibuka (Coming Soon).</td></tr><tr><td>PRODUCT_UNAVAILABLE</td><td>409</td><td style='white-space:normal'>Produk nonaktif / stok habis.</td></tr><tr><td>PRICE_NOT_CONFIGURED</td><td>409</td><td style='white-space:normal'>Harga belum dikonfigurasi admin.</td></tr><tr><td>PROVIDER_NOT_CONFIGURED</td><td>409</td><td style='white-space:normal'>Layanan provider untuk paket belum diatur.</td></tr><tr><td>VALIDATION_ERROR</td><td>422</td><td style='white-space:normal'>Parameter tidak valid. Lihat error.details.</td></tr><tr><td>RATE_LIMITED</td><td>429</td><td style='white-space:normal'>Melebihi rate limit API key (per menit).</td></tr><tr><td>PROVIDER_ERROR</td><td>502</td><td style='white-space:normal'>Provider mengembalikan error; saldo dikembalikan.</td></tr><tr><td>MAINTENANCE</td><td>503</td><td style='white-space:normal'>Sistem sedang maintenance.</td></tr><tr><td>PROVIDER_INACTIVE</td><td>503</td><td style='white-space:normal'>Provider sedang nonaktif.</td></tr><tr><td>INTERNAL_ERROR</td><td>500</td><td style='white-space:normal'>Kesalahan server. Sertakan request_id saat menghubungi admin.</td></tr></tbody></table></div></section>
+<section id="php" class="card stack"><h3 class="h3">PHP SDK</h3><p>Unduh <a href="sdk/ayaka.php" download>sdk/ayaka.php</a> (PHP 7.4+ dengan ekstensi cURL & JSON). Simpan API key di environment variable, jangan di dalam kode yang dipublikasikan.</p>
+<div class="table-wrap"><table class="table params"><thead><tr><th>Method</th><th>Endpoint</th></tr></thead><tbody><tr><td>services(?string $category)</td><td>GET /services</td></tr><tr><td>service(string $id)</td><td>GET /services/{id}</td></tr><tr><td>balance()</td><td>GET /balance</td></tr><tr><td>order(string $service, int $qty, array $target, ?string $link, ?string $idempotencyKey)</td><td>POST /order</td></tr><tr><td>orderStatus(string $id)</td><td>GET /order/{id}</td></tr><tr><td>orders(array $query)</td><td>GET /orders</td></tr></tbody></table></div>
+<pre><code>&lt;?php
+require __DIR__ . &#x27;/sdk/ayaka.php&#x27;;
+
+use Ayaka\AyakaClient;
+use Ayaka\AyakaException;
+
+$ayaka = new AyakaClient(getenv(&#x27;AYAKA_API_KEY&#x27;), &#x27;https://domain-anda.vercel.app&#x27;);
+
+try {
+    // Saldo
+    $balance = $ayaka-&gt;balance();
+    echo &quot;Saldo: Rp&quot; . number_format($balance[&#x27;balance&#x27;], 0, &#x27;,&#x27;, &#x27;.&#x27;) . PHP_EOL;
+
+    // Daftar layanan
+    foreach ($ayaka-&gt;services(&#x27;app-premium&#x27;) as $svc) {
+        echo &quot;{$svc[&#x27;id&#x27;]}  {$svc[&#x27;name&#x27;]}  Rp{$svc[&#x27;price&#x27;]}&quot; . PHP_EOL;
+    }
+
+    // Buat pesanan (idempotency key mencegah pesanan ganda saat retry)
+    $order = $ayaka-&gt;order(
+        &#x27;8f0c2a7e-5d1b-4c0e-9a51-2b7f3c9d1e44&#x27;,
+        1,
+        [&#x27;email&#x27; =&gt; &#x27;pelanggan@example.com&#x27;],
+        null,
+        &#x27;inv-2026-0001&#x27;
+    );
+    echo &quot;Pesanan {$order[&#x27;order_number&#x27;]} status {$order[&#x27;status&#x27;]}&quot; . PHP_EOL;
+
+    // Cek status
+    $status = $ayaka-&gt;orderStatus($order[&#x27;order_number&#x27;]);
+    echo $status[&#x27;status&#x27;] . PHP_EOL;
+
+    // Riwayat
+    $list = $ayaka-&gt;orders([&#x27;status&#x27; =&gt; &#x27;PENDING&#x27;, &#x27;page&#x27; =&gt; 1]);
+} catch (AyakaException $e) {
+    // $e-&gt;errorCode: INVALID_API_KEY, INSUFFICIENT_BALANCE, OUT_OF_STOCK, RATE_LIMITED, ...
+    error_log(&quot;[{$e-&gt;errorCode}] {$e-&gt;getMessage()} (request_id: {$e-&gt;requestId})&quot;);
+}</code></pre></section>
+<section id="limit" class="card stack"><h3 class="h3">Rate limit & logging</h3><p>Setiap API key memiliki batas request per menit (default 60, dapat diatur pemilik/admin). Melebihi batas menghasilkan <code>429 RATE_LIMITED</code> dengan header <code>Retry-After</code>. Seluruh request dicatat (method, path, status, durasi) dan dapat dipantau admin.</p></section>
+</div></div></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
