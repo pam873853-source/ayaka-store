@@ -30,6 +30,7 @@ const OAUTH_ERR = {
 let catalogCache = null;
 async function fillShowcase() {
   fillMarquee(document.querySelector('[data-mq="social"]'), SOCIAL_LOGOS);
+  fillMarquee(document.querySelector('[data-mq="top"]'), []);   // tampil langsung, lalu diganti katalog
   try {
     catalogCache = catalogCache || (await get("/api/catalog")).data;
     const all = catalogCache.flatMap((c) => c.products);

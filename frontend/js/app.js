@@ -189,10 +189,20 @@ const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionO
 export const SOCIAL_LOGOS = [["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"], ["Facebook", "facebook"], ["Telegram", "telegram"],
   ["X (Twitter)", "x"], ["Threads", "threads"], ["Spotify", "spotify"], ["Discord", "discord"], ["Twitch", "twitch"], ["Snapchat", "snapchat"],
   ["Shopee", "shopee"], ["Pinterest", "pinterest"], ["LinkedIn", "linkedin"], ["WhatsApp", "whatsapp"]].map(([name, slug]) => ({ name, logo_url: `/assets/logos/${slug}.svg` }));
+/* Logo cadangan baris atas (hanya nama + logo, tanpa harga/stok) agar baris tetap tampil
+   saat katalog belum termuat atau API sedang gagal. Begitu katalog tersedia, diganti data asli dari database. */
+const L = (slug) => `/assets/logos/${slug}.svg`;
+export const SHOWCASE_FALLBACK = [
+  { name: "Alight Motion Pro" }, { name: "Netflix", logo_url: L("netflix") }, { name: "Spotify Premium", logo_url: L("spotify") },
+  { name: "YouTube Premium", logo_url: L("youtube") }, { name: "Canva Pro", logo_url: L("canva") }, { name: "CapCut Pro" },
+  { name: "PicsArt", logo_url: L("picsart") }, { name: "VSCO", logo_url: L("vsco") }, { name: "Remini" },
+  { name: "Mobile Legends" }, { name: "Free Fire" }, { name: "PUBG Mobile", logo_url: L("pubg") },
+  { name: "Genshin Impact" }, { name: "Roblox", logo_url: L("roblox") }, { name: "Call of Duty Mobile" }, { name: "Honor of Kings" }];
+
 /** Isi satu baris marquee. Baris diulang hingga cukup panjang lalu diduplikasi agar loop -50% mulus. */
 export function fillMarquee(el, arr) {
   if (!el) return;
-  if (!arr || !arr.length) { el.closest(".marquee")?.remove(); return; }
+  if (!arr || !arr.length) arr = SHOWCASE_FALLBACK;   // baris tidak pernah dihapus/kosong
   let row = [...arr]; while (row.length < 12) row = row.concat(arr);
   el.innerHTML = [...row, ...row].map((p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`).join("");
 }

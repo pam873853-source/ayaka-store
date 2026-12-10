@@ -34,7 +34,7 @@ export async function initLanding() {
 
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
   Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
-  fillMarquee($("#marquee-b"), SOCIAL_LOGOS);   // logo sosmed selalu tampil, tidak bergantung pada API
+  fillMarquee($("#marquee-b"), SOCIAL_LOGOS); fillMarquee($("#marquee-a"), []);   // logo sosmed selalu tampil, tidak bergantung pada API
   try {
     const { data } = await get("/api/catalog");
     const all = data.flatMap((c) => c.products);
