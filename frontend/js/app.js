@@ -41,7 +41,7 @@ const P = {
   layers: '<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>', server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
-  external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', eyeOff: '<path d="M10.7 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 7H6"/>',
   headset: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 16a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2ZM3 16a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2Z"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
@@ -230,6 +230,33 @@ export function observeReveal(root = document) {
   $$(".reveal:not([data-obs])", root).forEach((el) => { el.dataset.obs = "1"; if (io) io.observe(el); else el.classList.add("in"); });
   $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));
 }
+
+/* ------------------------------------------------------------------ tombol lihat/sembunyikan password */
+function enhancePasswords(root = document) {
+  $$('input[type="password"]:not([data-pw])', root).forEach((inp) => {
+    inp.dataset.pw = "1";
+    const wrap = document.createElement("span"); wrap.className = "pw-wrap";
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "pw-toggle"; btn.setAttribute("aria-label", "Tampilkan password"); btn.setAttribute("aria-pressed", "false");
+    btn.innerHTML = icon("eye");
+    btn.addEventListener("mousedown", (e) => e.preventDefault()); // fokus tetap di input
+    btn.addEventListener("click", () => {
+      const show = inp.type === "password";
+      const pos = [inp.selectionStart, inp.selectionEnd];
+      inp.type = show ? "text" : "password";
+      btn.innerHTML = icon(show ? "eyeOff" : "eye");
+      btn.setAttribute("aria-label", show ? "Sembunyikan password" : "Tampilkan password"); btn.setAttribute("aria-pressed", String(show));
+      try { inp.setSelectionRange(pos[0], pos[1]); } catch {}
+    });
+    wrap.appendChild(btn);
+  });
+}
+if (document.readyState !== "loading") enhancePasswords(); else document.addEventListener("DOMContentLoaded", () => enhancePasswords());
+new MutationObserver((ms) => { for (const m of ms) if (m.addedNodes.length) { enhancePasswords(); break; } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+// sembunyikan lagi sebelum form dikirim agar browser tetap menawarkan simpan password
+document.addEventListener("submit", (e) => $$('input[data-pw]', e.target).forEach((i) => { i.type = "password"; }), true);
 
 /* ------------------------------------------------------------------ navigasi instan + riwayat */
 // Tanpa jeda animasi keluar: halaman langsung berpindah. Tautan di-prefetch saat disentuh/di-hover.

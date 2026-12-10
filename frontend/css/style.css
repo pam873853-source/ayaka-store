@@ -661,3 +661,13 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .sess-ua p { margin: .35rem 0 0; font-size: .74rem; color: var(--muted); overflow-wrap: anywhere; word-break: break-word; }
 .sess-item .btn { flex: none; }
 #sessions { min-width: 0; }
+
+/* ---------------------------------------------------------------- lihat password */
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap > .input { width: 100%; padding-right: 2.9rem; }
+.pw-wrap > .input::-ms-reveal, .pw-wrap > .input::-ms-clear { display: none; }
+.pw-toggle { position: absolute; top: 50%; right: .35rem; transform: translateY(-50%); width: 2.2rem; height: 2.2rem; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.pw-toggle:hover { color: var(--text); background: var(--card-2); }
+.pw-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.pw-toggle svg { width: 18px; height: 18px; }
