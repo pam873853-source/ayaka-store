@@ -220,7 +220,7 @@ Logo SVG resmi dari [Simple Icons](https://simpleicons.org) (CC0) untuk Canva, N
 
 ## Public API v1 & PHP SDK
 
-Base URL: `https://domain-anda/api/v1`. Autentikasi `Authorization: Bearer ayaka_live_xxx` atau `X-API-Key: ayaka_live_xxx`.
+Base URL: `https://ayakastore-panel.vercel.app/api/v1`. Autentikasi `Authorization: Bearer ayaka_live_xxx` atau `X-API-Key: ayaka_live_xxx`.
 
 | Method | Endpoint | Scope |
 |---|---|---|
@@ -247,7 +247,7 @@ require 'ayaka.php';
 use Ayaka\AyakaClient;
 use Ayaka\AyakaException;
 
-$ayaka = new AyakaClient(getenv('AYAKA_API_KEY'), 'https://domain-anda');
+$ayaka = new AyakaClient(getenv('AYAKA_API_KEY'), 'https://ayakastore-panel.vercel.app');
 try {
     $saldo = $ayaka->balance();
     $layanan = $ayaka->services();

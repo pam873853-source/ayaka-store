@@ -21,17 +21,17 @@
 <a href="#intro">Pendahuluan</a><a href="#auth">Autentikasi</a><a href="#format">Format response</a><a href="#services">Layanan</a><a href="#balance">Saldo</a><a href="#order">Buat pesanan</a><a href="#status">Status pesanan</a><a href="#orders">Riwayat pesanan</a><a href="#errors">Kode error</a><a href="#php">PHP SDK</a><a href="#limit">Rate limit</a></nav>
 <div class="docs">
 <section id="intro" class="card stack"><span class="eyebrow">REST API v1</span><h2 class="h2">Dokumentasi API AYAKA STORE</h2>
-<p>API memungkinkan Anda mengambil daftar layanan, mengecek saldo, membuat pesanan, dan memantau status secara terprogram. Base URL: <code data-base-url>https://domain-anda.vercel.app</code><code>/api/v1</code>. Semua request & response menggunakan JSON (UTF-8).</p>
+<p>API memungkinkan Anda mengambil daftar layanan, mengecek saldo, membuat pesanan, dan memantau status secara terprogram. Base URL: <code data-base-url>https://ayakastore-panel.vercel.app</code><code>/api/v1</code>. Semua request & response menggunakan JSON (UTF-8).</p>
 <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Buat API key di <a href="settings.html">Pengaturan → API Key</a>. Key hanya ditampilkan sekali dan disimpan di server dalam bentuk hash SHA-256.</span></div></section>
 <section id="auth" class="card stack"><h3 class="h3">Autentikasi</h3><p>Kirim API key (format <code>ayaka_live_xxx</code>) melalui salah satu header berikut:</p>
 <pre><code>Authorization: Bearer ayaka_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 X-API-Key: ayaka_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</code></pre>
 <p>Scope yang tersedia: <code>services:read</code>, <code>orders:read</code>, <code>orders:write</code>, <code>balance:read</code>. Request tanpa scope yang sesuai ditolak dengan <code>403 INSUFFICIENT_SCOPE</code>.</p>
-<span class="label">Contoh cURL</span><pre><code>curl -X GET "https://domain-anda.vercel.app/api/v1/services" \
+<span class="label">Contoh cURL</span><pre><code>curl -X GET "https://ayakastore-panel.vercel.app/api/v1/services" \
   -H "Authorization: Bearer ayaka_live_xxx" \
   -H "Accept: application/json"</code></pre>
 <span class="label">Contoh PHP (cURL native)</span><pre><code>&lt;?php
-$ch = curl_init(&quot;https://domain-anda.vercel.app/api/v1/services&quot;);
+$ch = curl_init(&quot;https://ayakastore-panel.vercel.app/api/v1/services&quot;);
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER =&gt; true,
     CURLOPT_HTTPHEADER =&gt; [
@@ -49,7 +49,7 @@ print_r($response);</code></pre></section>
 }</code></pre><p>Setiap response menyertakan header <code>X-Request-ID</code> yang sama dengan <code>meta.request_id</code>.</p></section>
 <section id="services" class="stack"><h3 class="h3">Layanan</h3>
 <div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/services</span><span class="badge plain">scope: services:read</span></div><p>Daftar layanan (paket) yang sedang AVAILABLE beserta harga dan stok dari database.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>category</td><td>string</td><td>Tidak</td><td style='white-space:normal'>app-premium | game-topup | smm-panel</td></tr></tbody></table></div>
-<span class='label'>Contoh request</span><pre><code>curl &quot;https://domain-anda.vercel.app/api/v1/services?category=app-premium&quot; -H &quot;X-API-Key: ayaka_live_xxx&quot;</code></pre><span class='label'>Contoh response</span><pre><code>{
+<span class='label'>Contoh request</span><pre><code>curl &quot;https://ayakastore-panel.vercel.app/api/v1/services?category=app-premium&quot; -H &quot;X-API-Key: ayaka_live_xxx&quot;</code></pre><span class='label'>Contoh response</span><pre><code>{
   &quot;success&quot;: true,
   &quot;data&quot;: [
     {
@@ -74,7 +74,7 @@ print_r($response);</code></pre></section>
 <section id="balance" class="stack"><div class="card stack"><div class="endpoint"><span class="method ">GET</span><span>/api/v1/balance</span><span class="badge plain">scope: balance:read</span></div><p>Saldo akun pemilik API key.</p>
 <span class='label'>Contoh response</span><pre><code>{&quot;success&quot;: true, &quot;data&quot;: {&quot;balance&quot;: 250000.0, &quot;currency&quot;: &quot;IDR&quot;}, &quot;meta&quot;: {&quot;request_id&quot;: &quot;…&quot;}}</code></pre></div></section>
 <section id="order" class="stack"><div class="card stack"><div class="endpoint"><span class="method post">POST</span><span>/api/v1/order</span><span class="badge plain">scope: orders:write</span></div><p>Membuat pesanan. Stok dan saldo divalidasi serta dipotong secara atomik dalam satu transaksi database. Status awal PENDING (manual) atau PROCESSING (diteruskan ke provider). Tidak ada pesanan yang langsung berstatus SUCCESS tanpa konfirmasi admin/provider.</p><div class="table-wrap"><table class="table params"><thead><tr><th>Parameter</th><th>Tipe</th><th>Wajib</th><th>Keterangan</th></tr></thead><tbody><tr><td>service</td><td>uuid</td><td>Ya</td><td style='white-space:normal'>ID layanan</td></tr><tr><td>quantity</td><td>integer</td><td>Tidak (default 1)</td><td style='white-space:normal'>Harus di antara min dan max layanan</td></tr><tr><td>target</td><td>object</td><td>Sesuai fields</td><td style='white-space:normal'>Data tujuan, mis. {{"email": "…"}} atau {{"username": "…"}}</td></tr><tr><td>link</td><td>string</td><td>SMM</td><td style='white-space:normal'>URL target untuk layanan SMM (alias target.link)</td></tr><tr><td>idempotency_key</td><td>string</td><td>Disarankan</td><td style='white-space:normal'>Kunci unik per pesanan; request ulang dengan kunci sama mengembalikan pesanan yang sama</td></tr></tbody></table></div>
-<span class='label'>Contoh request</span><pre><code>curl -X POST &quot;https://domain-anda.vercel.app/api/v1/order&quot; \
+<span class='label'>Contoh request</span><pre><code>curl -X POST &quot;https://ayakastore-panel.vercel.app/api/v1/order&quot; \
   -H &quot;Authorization: Bearer ayaka_live_xxx&quot; \
   -H &quot;Content-Type: application/json&quot; \
   -d &#x27;{&quot;service&quot;:&quot;8f0c2a7e-5d1b-4c0e-9a51-2b7f3c9d1e44&quot;,&quot;quantity&quot;:1,&quot;target&quot;:{&quot;email&quot;:&quot;pelanggan@example.com&quot;},&quot;idempotency_key&quot;:&quot;inv-2026-0001&quot;}&#x27; </code></pre><span class='label'>Contoh response</span><pre><code>{
@@ -107,7 +107,7 @@ require __DIR__ . &#x27;/sdk/ayaka.php&#x27;;
 use Ayaka\AyakaClient;
 use Ayaka\AyakaException;
 
-$ayaka = new AyakaClient(getenv(&#x27;AYAKA_API_KEY&#x27;), &#x27;https://domain-anda.vercel.app&#x27;);
+$ayaka = new AyakaClient(getenv(&#x27;AYAKA_API_KEY&#x27;), &#x27;https://ayakastore-panel.vercel.app&#x27;);
 
 try {
     // Saldo

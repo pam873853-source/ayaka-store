@@ -392,7 +392,7 @@ export async function initSettings() {
 
 /* =================================================================== DOKUMENTASI API */
 export async function initDocs() {
-  const base = location.origin;
+  const base = "https://ayakastore-panel.vercel.app";   // Base URL resmi Public API
   $$("[data-base-url]").forEach((el) => (el.textContent = base));
   $$("pre").forEach((pre) => {
     pre.style.position = "relative";

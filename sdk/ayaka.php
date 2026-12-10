@@ -6,7 +6,7 @@
  *
  * Contoh:
  *   require 'ayaka.php';
- *   $ayaka = new \Ayaka\AyakaClient(getenv('AYAKA_API_KEY'), 'https://domain-anda.vercel.app');
+ *   $ayaka = new \Ayaka\AyakaClient(getenv('AYAKA_API_KEY'), 'https://ayakastore-panel.vercel.app');
  *   $services = $ayaka->services();
  *
  * Simpan API key di environment variable. Jangan menaruh API key di kode yang dipublikasikan
@@ -55,11 +55,11 @@ class AyakaClient
 
     /**
      * @param string $apiKey     API key berformat ayaka_live_xxx
-     * @param string $baseUrl    URL situs AYAKA STORE, mis. https://domain-anda.vercel.app
+     * @param string $baseUrl    URL situs AYAKA STORE, mis. https://ayakastore-panel.vercel.app
      * @param int    $timeout    Timeout request (detik)
      * @param int    $maxRetries Retry otomatis untuk 429/5xx pada request GET (dan POST ber-idempotency key)
      */
-    public function __construct(string $apiKey, string $baseUrl, int $timeout = 20, int $maxRetries = 2)
+    public function __construct(string $apiKey, string $baseUrl = 'https://ayakastore-panel.vercel.app', int $timeout = 20, int $maxRetries = 2)
     {
         if (!preg_match('/^ayaka_live_[A-Za-z0-9]{20,64}$/', $apiKey)) {
             throw new AyakaException('Format API key tidak valid (harus ayaka_live_xxx)', 'INVALID_API_KEY');
