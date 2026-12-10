@@ -34,14 +34,14 @@ export async function initLanding() {
 
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
   Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
-  fillMarquee($("#marquee-c"), SOCIAL_LOGOS);   // logo sosmed selalu tampil, tidak bergantung pada API
+  fillMarquee($("#marquee-b"), SOCIAL_LOGOS);   // logo sosmed selalu tampil, tidak bergantung pada API
   try {
     const { data } = await get("/api/catalog");
     const all = data.flatMap((c) => c.products);
     // Showcase berjalan: logo aplikasi premium & game dari katalog
-    const showA = all.filter((p) => p.category.slug === "app-premium");
-    const showB = all.filter((p) => p.category.slug === "game-topup");
-    fillMarquee($("#marquee-a"), showA); fillMarquee($("#marquee-b"), showB);
+    // Baris atas (berjalan ke kiri): app premium + game; baris bawah (ke kanan): sosial media
+    const showA = all.filter((p) => ["app-premium", "game-topup"].includes(p.category.slug));
+    fillMarquee($("#marquee-a"), showA);
     for (const c of data) {
       const el = targets[c.slug]; if (!el) continue;
       el.innerHTML = c.products.length ? c.products.map(productCard).join("") : emptyState("Belum ada produk");
@@ -54,7 +54,7 @@ export async function initLanding() {
         ? `${st.total_services.toLocaleString("id-ID")} layanan IndoSMM` : "Belum aktif"));
     }).catch(() => {});
   } catch (e) {
-    fillMarquee($("#marquee-a"), []); fillMarquee($("#marquee-b"), []);
+    fillMarquee($("#marquee-a"), []);
     Object.values(targets).forEach((t) => t && (t.innerHTML = emptyState("Katalog gagal dimuat", e.message, "alert")));
   }
   observeReveal();

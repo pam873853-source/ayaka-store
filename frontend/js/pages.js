@@ -33,9 +33,9 @@ async function fillShowcase() {
   try {
     catalogCache = catalogCache || (await get("/api/catalog")).data;
     const all = catalogCache.flatMap((c) => c.products);
-    fillMarquee(document.querySelector('[data-mq="app"]'), all.filter((p) => p.category.slug === "app-premium"));
-    fillMarquee(document.querySelector('[data-mq="game"]'), all.filter((p) => p.category.slug === "game-topup"));
-  } catch { fillMarquee(document.querySelector('[data-mq="app"]'), []); fillMarquee(document.querySelector('[data-mq="game"]'), []); }
+    // Baris atas (berjalan ke kiri): app premium + game; baris bawah (ke kanan): sosial media
+    fillMarquee(document.querySelector('[data-mq="top"]'), all.filter((p) => ["app-premium", "game-topup"].includes(p.category.slug)));
+  } catch { fillMarquee(document.querySelector('[data-mq="top"]'), []); }
 }
 
 export async function initLogin() {
@@ -66,9 +66,8 @@ export async function initLogin() {
       <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div>
       <section class="auth-showcase" aria-label="Produk di AYAKA STORE">
         <p class="auth-showcase-title">App premium, top up game, dan layanan sosial media dalam satu akun</p>
-        <div class="marquee"><div class="marquee-track" data-mq="app"></div></div>
-        <div class="marquee reverse"><div class="marquee-track" data-mq="game"></div></div>
-        <div class="marquee"><div class="marquee-track" data-mq="social"></div></div>
+        <div class="marquee"><div class="marquee-track" data-mq="top"></div></div>
+        <div class="marquee reverse"><div class="marquee-track" data-mq="social"></div></div>
       </section></div>`;
     fillShowcase();
     $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));

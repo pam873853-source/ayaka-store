@@ -505,7 +505,7 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .auth-showcase-title { text-align: center; color: var(--muted); font-size: .85rem; margin: 0 0 .4rem; padding: 0 1rem; }
 .auth-showcase .marquee { padding: .45rem 0; }
 .auth-showcase .marquee-track { animation-duration: 55s; }
-.auth-showcase .marquee.reverse .marquee-track { animation-duration: 65s; }
+.auth-showcase .marquee.reverse .marquee-track { animation-duration: 55s; }
 .auth-showcase .marquee-item { font-size: .85rem; padding: .45rem .9rem .45rem .45rem; }
 .auth-showcase .marquee-item .logo-tile { width: 32px; height: 32px; border-radius: 9px; }
 @media (prefers-reduced-motion: reduce) { .auth-showcase .marquee-track { flex-wrap: nowrap; justify-content: flex-start; } }
@@ -518,7 +518,8 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 /* Marquee landing: selalu terlihat (tanpa menunggu reveal) dan rapat antar-baris */
 .hero-marquee { margin-top: 2.5rem; display: grid; gap: .1rem; }
 .hero-marquee .marquee { padding: .45rem 0; }
-.hero-marquee .marquee:nth-child(3) .marquee-track { animation-duration: 58s; }
+.hero-marquee .marquee-track { animation-duration: 60s; }
+.hero-marquee .marquee.reverse .marquee-track { animation-duration: 60s; }
 /* Animasi logo tetap berjalan pelan walau perangkat memakai mode "kurangi animasi" */
 @media (prefers-reduced-motion: reduce) {
   .marquee-track { animation: marquee 80s linear infinite !important; flex-wrap: nowrap !important; justify-content: flex-start !important; width: max-content !important; }
