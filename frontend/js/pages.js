@@ -114,6 +114,15 @@ export async function initLogin() {
   }
 }
 
+/** Ringkas user agent menjadi "Chrome · Android" agar daftar sesi tetap pas di kotak. */
+function deviceInfo(ua = "") {
+  ua = ua || "";
+  const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iPod/i.test(ua) ? "iOS" : /Windows/i.test(ua) ? "Windows" : /Mac OS X|Macintosh/i.test(ua) ? "macOS" : /CrOS/i.test(ua) ? "ChromeOS" : /Linux/i.test(ua) ? "Linux" : "";
+  const br = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : /curl|python|okhttp|axios/i.test(ua) ? "Aplikasi / API" : "";
+  const label = [br, os].filter(Boolean).join(" · ") || "Perangkat tidak dikenal";
+  return { label, mobile: /Mobi|Android|iPhone|iPad/i.test(ua) };
+}
+
 /* =================================================================== DASHBOARD */
 export async function initDashboard() {
   const s = currentSession();
@@ -342,7 +351,12 @@ export async function initSettings() {
   const loadSessions = async () => {
     try {
       const { data } = await get("/api/auth/sessions");
-      $("#sessions").innerHTML = data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Perangkat</th><th>IP</th><th>Aktif terakhir</th><th></th></tr></thead><tbody>${data.map((x) => `<tr><td style="max-width:320px;white-space:normal">${esc((x.user_agent || "Tidak diketahui").slice(0, 120))} ${x.current ? '<span class="badge success">Sesi ini</span>' : ""}</td><td class="mono">${esc(x.ip_address || "-")}</td><td>${ago(x.last_seen_at)}</td><td>${x.current ? "" : `<button class="btn btn-sm" data-revoke-session="${esc(x.id)}">Cabut</button>`}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Tidak ada sesi", "", "lock");
+      $("#sessions").innerHTML = data.length ? `<ul class="sess-list">${data.map((x) => { const d = deviceInfo(x.user_agent); return `<li class="sess-item${x.current ? " current" : ""}">
+          <span class="sess-ic">${icon(d.mobile ? "phone" : "monitor")}</span>
+          <div class="sess-body"><div class="sess-name"><strong>${esc(d.label)}</strong>${x.current ? '<span class="badge success">Sesi ini</span>' : ""}</div>
+            <div class="sess-meta"><span class="mono">${esc(x.ip_address || "-")}</span><span>Aktif ${ago(x.last_seen_at)}</span></div>
+            <details class="sess-ua"><summary>Detail perangkat</summary><p class="mono">${esc((x.user_agent || "Tidak diketahui").slice(0, 300))}</p></details></div>
+          ${x.current ? "" : `<button class="btn btn-sm" data-revoke-session="${esc(x.id)}">Cabut</button>`}</li>`; }).join("")}</ul>` : emptyState("Tidak ada sesi", "", "lock");
       $$("[data-revoke-session]").forEach((b) => b.addEventListener("click", async () => { try { await del(`/api/auth/sessions/${b.dataset.revokeSession}`); toast("Sesi dicabut", "", "success"); loadSessions(); } catch (e) { toastError(e); } }));
     } catch (e) { $("#sessions").innerHTML = emptyState("Gagal memuat sesi", e.message, "alert"); }
   };

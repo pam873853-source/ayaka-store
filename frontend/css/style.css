@@ -645,3 +645,19 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .smm-provider { margin-bottom: 1rem; border-color: color-mix(in srgb, var(--accent, #3b82f6) 35%, var(--border)); }
 .smm-provider .h3 { display: inline-flex; align-items: center; gap: .45rem; margin: 0; }
 .smm-provider .h3 svg { width: 18px; height: 18px; }
+
+/* ---------------------------------------------------------------- sesi login aktif */
+.sess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; min-width: 0; }
+.sess-item { display: flex; align-items: flex-start; gap: .75rem; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2); min-width: 0; }
+.sess-item.current { border-color: color-mix(in srgb, var(--success, #22c55e) 40%, var(--border)); }
+.sess-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--border); }
+.sess-ic svg { width: 18px; height: 18px; }
+.sess-body { flex: 1; min-width: 0; display: grid; gap: .2rem; }
+.sess-name { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
+.sess-name strong { overflow-wrap: anywhere; }
+.sess-meta { display: flex; flex-wrap: wrap; gap: .15rem .8rem; color: var(--muted); font-size: .8rem; min-width: 0; }
+.sess-meta .mono { overflow-wrap: anywhere; }
+.sess-ua summary { cursor: pointer; color: var(--muted); font-size: .78rem; width: fit-content; }
+.sess-ua p { margin: .35rem 0 0; font-size: .74rem; color: var(--muted); overflow-wrap: anywhere; word-break: break-word; }
+.sess-item .btn { flex: none; }
+#sessions { min-width: 0; }
