@@ -48,14 +48,16 @@ def _norm(v: str) -> str:
 
 
 def ensure_admin_on_login(db, login: str, password: str):
-    """Buat admin awal saat login pertama di /admin.html (cukup username + password, tanpa email).
+    """Login admin cukup username + password dari env Vercel (tanpa email).
 
-    Hanya berjalan bila: ADMIN_BOOTSTRAP_USERNAME & ADMIN_BOOTSTRAP_PASSWORD diset, username & password yang
-    diketik sama persis dengan env tersebut, dan belum ada satu pun pengguna ber-role admin.
-    Mengembalikan User admin atau None. Email diisi otomatis (internal) karena kolom email wajib di database.
+    Bila ADMIN_BOOTSTRAP_USERNAME & ADMIN_BOOTSTRAP_PASSWORD diset dan yang diketik sama persis, akun dengan
+    username itu dipastikan ada, aktif, ber-role admin, dan password-nya disamakan dengan env. Dengan begitu
+    password admin selalu bisa dipulihkan cukup dengan mengubah env lalu redeploy.
+    Mengembalikan User atau None. Email diisi otomatis (internal) karena kolom email wajib di database.
     """
     import hmac
     import uuid as _uuid
+    from security import verify_password
     s = get_settings()
     if not (s.admin_bootstrap_username and s.admin_bootstrap_password):
         return None
@@ -64,7 +66,7 @@ def ensure_admin_on_login(db, login: str, password: str):
     if not hmac.compare_digest(password.encode(), s.admin_bootstrap_password.encode()):
         return None
     role = db.scalar(select(Role).where(Role.name == "admin"))
-    if role is None or db.scalar(select(UserRole).where(UserRole.role_id == role.id).limit(1)):
+    if role is None:
         return None
     username = " ".join(s.admin_bootstrap_username.split())
     user = db.scalar(select(User).where(User.username == username))
@@ -72,16 +74,19 @@ def ensure_admin_on_login(db, login: str, password: str):
         email = (s.admin_bootstrap_email or "").strip().lower()
         if not email or db.scalar(select(User.id).where(User.email == email)):
             email = f"admin-{_uuid.uuid4().hex[:10]}@admin.ayaka.local"
-        user = User(username=username, email=email, password_hash=hash_password(password), must_change_password=True)
+        user = User(username=username, email=email, password_hash=hash_password(password))
         db.add(user)
         db.flush()
         db.add(UserProfile(user_id=user.id, full_name="Administrator"))
         db.add(UserSetting(user_id=user.id, theme="dark"))
-    else:
+    elif not verify_password(user.password_hash, password):
         user.password_hash = hash_password(password)
-        user.must_change_password = True
-    db.add(UserRole(user_id=user.id, role_id=role.id))
+    user.must_change_password = False
+    user.is_active, user.locked_until, user.failed_login_count = True, None, 0
+    if not db.scalar(select(UserRole).where(UserRole.user_id == user.id, UserRole.role_id == role.id)):
+        db.add(UserRole(user_id=user.id, role_id=role.id))
     db.flush()
+    db.refresh(user)
     return user
 
 

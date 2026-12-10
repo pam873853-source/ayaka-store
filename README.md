@@ -70,7 +70,7 @@ Salin `.env.example` dan isi nilainya (di Vercel: Project → Settings → Envir
 | `DATABASE_URL` | ya | Connection string Neon (pooled) |
 | `JWT_SECRET` | ya | ≥ 32 karakter acak: `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
 | `IP_HASH_SALT` | ya | Salt hash IP untuk statistik pengunjung (IP mentah tidak disimpan) |
-| `ADMIN_BOOTSTRAP_USERNAME` / `_EMAIL` / `_PASSWORD` | sekali | Membuat admin awal bila belum ada admin |
+| `ADMIN_BOOTSTRAP_USERNAME` / `_PASSWORD` (`_EMAIL` opsional) | ya | Username + password login admin di `/admin.html` |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE`, `COOKIE_DOMAIN` | – | Default aman: `true` / `lax` |
 | `CORS_ORIGINS` | – | Hanya bila frontend & API beda domain |
 | `S3_*` | disarankan | Object storage untuk avatar & logo |
@@ -102,9 +102,9 @@ set -a; . ./.env.local; set +a
 python backend/seed.py
 ```
 
-Email admin **tidak wajib**. Bila seed belum dijalankan, akun admin dibuat otomatis saat Anda login pertama kali di `/admin.html` memakai `ADMIN_BOOTSTRAP_USERNAME` + `ADMIN_BOOTSTRAP_PASSWORD` (hanya bila belum ada admin sama sekali).
+Email admin **tidak wajib**. Saat login di `/admin.html` memakai `ADMIN_BOOTSTRAP_USERNAME` + `ADMIN_BOOTSTRAP_PASSWORD`, akun tersebut otomatis dibuat/dijadikan admin dan password-nya disamakan dengan env. Untuk mengganti password admin, ubah `ADMIN_BOOTSTRAP_PASSWORD` di Vercel lalu redeploy.
 
-Admin dibuat dengan flag `must_change_password`. Saat login pertama di `/admin.html`, backend **memblokir semua endpoint admin** sampai password diganti. Setelah itu **hapus `ADMIN_BOOTSTRAP_PASSWORD`** dari environment.
+Gunakan password yang kuat dan jangan bagikan nilai env tersebut.
 
 > Backend juga mencoba bootstrap saat startup, tetapi pada Vercel (serverless) lifespan tidak selalu dijalankan — gunakan `seed.py`.
 
