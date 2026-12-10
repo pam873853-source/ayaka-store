@@ -11,7 +11,7 @@ export function productCard(p) {
   const soon = p.status !== "AVAILABLE";
   const price = p.price_from !== null && p.price_from !== undefined ? `<span class="p-price">${p.category.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>` : `<span class="faint">${soon ? "Segera hadir" : "Harga belum diatur"}</span>`;
   const stock = p.track_stock ? (p.status === "AVAILABLE" ? `Stok: ${p.stock_total ?? 0}` : "") : (p.status === "AVAILABLE" ? "Proses cepat" : "");
-  return `<a class="card card-hover p-card ${soon ? "is-soon" : ""}" href="product.html?slug=${encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
+  return `<a class="card card-hover p-card ${soon ? "is-soon" : ""}" href="${p.slug === "smm-indosmm" ? "smm.html" : "product.html?slug=" + encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
     <div class="p-top">${logo(p)}${badge(p.status)}</div>
     <div class="stack-sm"><h3>${esc(p.name)}</h3><p class="p-desc">${esc(p.short_desc || "")}</p></div>
     <div class="p-meta"><div class="stack-sm" style="gap:.1rem">${price}<span>${esc(stock)}</span></div><span class="row" style="gap:.3rem">${soon ? "Detail" : "Beli"} ${icon("arrowRight", "").replace("<svg", '<svg width="16" height="16"')}</span></div>
@@ -50,6 +50,10 @@ export async function initLanding() {
       const cnt = $(`[data-count="${c.slug}"]`); if (cnt) cnt.textContent = `${c.products.filter((p) => p.status === "AVAILABLE").length} tersedia · ${c.products.length} layanan`;
     }
     observeReveal();
+    get("/api/smm/status").then(({ data: st }) => {
+      $$('[data-count="smm-panel"]').forEach((el) => (el.textContent = st.configured && st.total_services
+        ? `${st.total_services.toLocaleString("id-ID")} layanan IndoSMM` : "Belum aktif"));
+    }).catch(() => {});
   } catch (e) {
     Object.values(targets).forEach((t) => t && (t.innerHTML = emptyState("Katalog gagal dimuat", e.message, "alert")));
   }

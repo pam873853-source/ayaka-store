@@ -321,6 +321,7 @@ class ProviderService(Base):
     min_qty: Mapped[int] = mapped_column(Integer, server_default="1")
     max_qty: Mapped[int] = mapped_column(Integer, server_default="1")
     raw: Mapped[dict | None] = mapped_column(JSONB)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     synced_at: Mapped[datetime] = created()
     provider: Mapped[Provider] = relationship(lazy="joined")
 
@@ -448,3 +449,16 @@ class MediaFile(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = created()
+
+
+class OAuthAccount(Base):
+    """Akun login pihak ketiga (GitHub) yang ditautkan ke user."""
+    __tablename__ = "oauth_accounts"
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(20))
+    provider_user_id: Mapped[str] = mapped_column(String(64))
+    provider_username: Mapped[str | None] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(254))
+    created_at: Mapped[datetime] = created()
+    last_login_at: Mapped[datetime | None] = mapped_column(TS)

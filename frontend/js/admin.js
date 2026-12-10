@@ -37,14 +37,19 @@ function renderLogin(s) {
   authCard("Login Admin", s ? "Akun Anda tidak memiliki akses admin. Masuk dengan akun admin." : "Area terbatas. Semua aktivitas dicatat di audit log.",
     `<form id="al" class="form-grid" novalidate><div class="field"><label for="a-login">Username / email admin</label><input class="input" id="a-login" name="login" required autocomplete="username" autofocus><div class="field-error"></div></div>
      <div class="field"><label for="a-pass">Password</label><input class="input" id="a-pass" name="password" type="password" required autocomplete="current-password"><div class="field-error"></div></div>
+     <div data-ts hidden></div>
      <button class="btn btn-primary btn-lg btn-block" type="submit">${icon("shield")} Masuk ke panel</button></form>`);
+  const tsP = import("./gate.js").then((g) => g.turnstileWidget($("[data-ts]"), { action: "admin_login" }));
   $("#al").addEventListener("submit", async (e) => {
-    e.preventDefault(); const f = e.target; if (!f.reportValidity()) return; const b = f.querySelector("button"); setLoading(b, true);
+    e.preventDefault(); const f = e.target; if (!f.reportValidity()) return;
+    const ts = await tsP;
+    if (ts.enabled && !ts.token()) { toast("Verifikasi diperlukan", "Selesaikan verifikasi Cloudflare terlebih dahulu.", "error"); return; }
+    const b = f.querySelector("button[type=submit]"); setLoading(b, true);
     try {
-      const ss = await login(f.login.value.trim(), f.password.value);
+      const ss = await login(f.login.value.trim(), f.password.value, ts.enabled ? ts.token() : null);
       if (!ss.user.roles.includes("admin")) { toast("Akses ditolak", "Akun ini bukan admin.", "error"); setLoading(b, false); return; }
       location.reload();
-    } catch (err) { setLoading(b, false); showFieldErrors(f, err); toastError(err); }
+    } catch (err) { setLoading(b, false); ts.reset(); showFieldErrors(f, err); toastError(err); }
   });
 }
 function renderForceChange() {
@@ -86,7 +91,7 @@ function renderShell() {
   addEventListener("ayaka:status", (e) => { const m = e.detail.maintenance.enabled; $("#mt-flag").innerHTML = m ? `${icon("wrench")}&nbsp;Maintenance ON` : ""; $("#mt-flag").classList.toggle("hidden", !m); });
 }
 const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vProducts("app-premium"), "game-topup": () => vProducts("game-topup"),
-  smm: vProviders, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
+  smm: vSmm, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
 async function route() {
   const id = (location.hash.slice(1) || "dashboard").split("?")[0];
   const v = VIEWS[id] ? id : "dashboard";
@@ -311,6 +316,38 @@ async function userModal(u, reload) {
 }
 
 /* ------------------------------------------------------------------ provider SMM */
+async function vSmm() {
+  const { data: d } = await get("/api/admin/smm");
+  const st = d.settings || {};
+  main().innerHTML = head("SMM Provider · IndoSMM", "Semua layanan IndoSMM disinkronkan otomatis ke database dan tampil di halaman SMM Panel pelanggan.",
+    `<button class="btn" data-legacy>Provider lain</button><button class="btn btn-primary" data-sync-now ${d.configured ? "" : "disabled"}>${icon("refresh")} Sinkron sekarang</button>`) +
+    (d.configured ? "" : `<div class="notice">${icon("info")}<span>Integrasi belum aktif. Set environment variable <span class="mono">${esc(d.key_env || "INDOSMM_API_KEY")}</span> di Vercel → Settings → Environment Variables lalu redeploy. Selama belum diisi, tidak ada layanan SMM yang ditampilkan ke pelanggan.</span></div>`) +
+    `<div class="grid-kpi">
+      ${kpiBox("Status", d.configured ? (st.enabled ? "Aktif" : "Dinonaktifkan") : "Belum dikonfigurasi")}
+      ${kpiBox("Saldo IndoSMM (live)", d.balance ? rupiah(d.balance.amount) : d.balance_error ? "Gagal" : "—", d.balance_error ? esc(d.balance_error) : d.balance ? esc(d.balance.currency) : "")}
+      ${kpiBox("Total layanan", num(d.total_services || 0), d.categories ? num(d.categories) + " kategori" : "")}
+      ${kpiBox("Sinkron terakhir", d.last_sync_at ? ago(d.last_sync_at) : "Belum pernah", d.last_error ? "Error: " + esc(d.last_error) : "")}
+    </div>
+    <div class="grid grid-2"><section class="card stack"><h3 class="h3">Pengaturan harga & sinkron</h3>
+      <form id="smf" class="form-grid" novalidate>
+        <div class="field"><label for="mk">Markup harga (%)</label><input class="input" id="mk" name="markup_percent" type="number" min="0" max="1000" step="0.1" value="${esc(st.markup_percent ?? 0)}"><div class="hint">Harga jual = harga IndoSMM × (1 + markup). 0 = sama dengan harga provider.</div></div>
+        <div class="field"><label for="sm">Interval sinkron (menit)</label><input class="input" id="sm" name="sync_minutes" type="number" min="1" max="1440" step="1" value="${esc(st.sync_minutes ?? 5)}"></div>
+        <label class="row" style="gap:.5rem"><input type="checkbox" name="enabled" ${st.enabled !== false ? "checked" : ""}> Pemesanan SMM aktif untuk pelanggan</label>
+        <button class="btn btn-primary" type="submit" style="justify-self:start">Simpan</button></form></section>
+    <section class="card stack"><h3 class="h3">Pesanan & koneksi</h3><dl class="kv"><dt>API URL</dt><dd class="mono">${esc(d.api_url || "")}</dd><dt>Env API key</dt><dd class="mono">${esc(d.key_env || "INDOSMM_API_KEY")} · ${d.configured ? "terpasang" : "belum diisi"}</dd></dl>
+      <p class="hint">API key tidak pernah disimpan di database maupun dikirim ke browser.</p>
+      <button class="btn" data-refresh-all style="justify-self:start" ${d.configured ? "" : "disabled"}>${icon("refresh")} Perbarui status semua pesanan aktif</button></section></div>`;
+  $("[data-legacy]").addEventListener("click", () => vProviders());
+  $("[data-sync-now]").addEventListener("click", async (e) => { const b = e.currentTarget; setLoading(b, true, "Menyinkronkan…");
+    try { const { data } = await post("/api/admin/smm/sync"); toast("Sinkron selesai", `${num(data.count)} layanan aktif`, "success"); vSmm(); } catch (err) { setLoading(b, false); toastError(err); } });
+  $("[data-refresh-all]").addEventListener("click", async (e) => { const b = e.currentTarget; setLoading(b, true);
+    try { const { data } = await post("/api/admin/smm/orders/refresh"); toast("Status diperbarui", `${num(data.checked)} pesanan dicek`, "success"); } catch (err) { toastError(err); } finally { setLoading(b, false); } });
+  $("#smf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target;
+    try { await patch("/api/admin/smm", { markup_percent: Number(f.markup_percent.value || 0), sync_minutes: Number(f.sync_minutes.value || 5), enabled: f.enabled.checked });
+      toast("Pengaturan SMM disimpan", "", "success"); } catch (err) { toastError(err); } });
+}
+const kpiBox = (label, value, sub = "") => `<div class="card kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-value" style="font-size:1.2rem">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
+
 async function vProviders() {
   const { data } = await get("/api/admin/providers");
   main().innerHTML = head("SMM Provider", "Hubungkan provider SMM melalui REST API (format API v2 standar). API key disimpan di environment variable, tidak pernah di database atau ditampilkan.",
@@ -402,6 +439,17 @@ async function vSettings() {
     <section class="card stack"><h3 class="h3">Status integrasi</h3><dl class="kv"><dt>Top Up Saldo</dt><dd>${s.topup?.enabled ? "Aktif" : "COMING SOON (payment gateway belum dikonfigurasi)"}</dd><dt>Maintenance</dt><dd>${s.maintenance.enabled ? "ON" : "OFF"}</dd></dl>
       <div class="divider"></div><h3 class="h3">Ganti password admin</h3><form id="cp" class="form-grid" novalidate><input class="input" type="password" name="current_password" placeholder="Password saat ini" required autocomplete="current-password"><input class="input" type="password" name="new_password" placeholder="Password baru (min 8)" minlength="8" required autocomplete="new-password"><button class="btn" type="submit" style="justify-self:start">Perbarui</button></form></section></div>
     <section class="card stack"><h3 class="h3">Audit log admin</h3>${logs.length ? table(["Waktu", "Admin", "Aksi", "Entitas", "IP", "Detail"], logs.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${esc(l.admin || "-")}</td><td class="mono">${esc(l.action)}</td><td>${esc(l.entity_type || "")}</td><td class="mono">${esc(l.ip || "")}</td><td class="mono" style="white-space:normal;max-width:320px;font-size:.75rem">${esc(JSON.stringify(l.details || {}).slice(0, 200))}</td></tr>`)) : emptyState("Belum ada aktivitas", "", "shield")}</section>`;
+  const wa = s.whatsapp_channel || {};
+  main().querySelector(".grid.grid-2").insertAdjacentHTML("beforeend", `<section class="card stack"><h3 class="h3">Pop-up saluran WhatsApp</h3>
+    <form id="waf" class="form-grid" novalidate>
+      <label class="row" style="gap:.5rem"><input type="checkbox" name="enabled" ${wa.enabled !== false ? "checked" : ""}> Tampilkan pop-up saat website dibuka</label>
+      <div class="field"><label>Link saluran</label><input class="input" name="url" maxlength="300" value="${esc(wa.url || "")}" placeholder="https://whatsapp.com/channel/..."><div class="field-error"></div></div>
+      <div class="field"><label>Judul</label><input class="input" name="title" maxlength="120" value="${esc(wa.title || "")}"></div>
+      <div class="field"><label>Pesan</label><textarea class="input" name="message" rows="3" maxlength="400">${esc(wa.message || "")}</textarea></div>
+      <button class="btn btn-primary" type="submit" style="justify-self:start">Simpan</button></form></section>`);
+  $("#waf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target; showFieldErrors(f, null);
+    try { await patch("/api/admin/settings/whatsapp", { enabled: f.enabled.checked, url: f.url.value.trim(), title: f.title.value.trim(), message: f.message.value.trim() }); toast("Pop-up WhatsApp disimpan", "", "success"); }
+    catch (err) { showFieldErrors(f, err); toastError(err); } });
   $("#sf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target; try { await patch("/api/admin/settings/store", { name: f.name.value.trim() || null, support_contact: f.support_contact.value.trim() || null }); toast("Pengaturan toko disimpan", "", "success"); } catch (err) { toastError(err); } });
   $("#cp").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target; if (!f.reportValidity()) return; try { await changePassword(f.current_password.value, f.new_password.value); f.reset(); toast("Password diperbarui", "", "success"); } catch (err) { toastError(err); } });
 }

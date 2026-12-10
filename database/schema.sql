@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS provider_services (
   min_qty             integer NOT NULL DEFAULT 1,
   max_qty             integer NOT NULL DEFAULT 1,
   raw                 jsonb,
+  is_active           boolean NOT NULL DEFAULT true,
   synced_at           timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_provider_service UNIQUE (provider_id, external_service_id)
 );
@@ -521,6 +522,29 @@ CREATE TABLE IF NOT EXISTS media_files (
 );
 
 -- =====================================================================
+-- oauth_accounts (login GitHub)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider          varchar(20) NOT NULL,
+  provider_user_id  varchar(64) NOT NULL,
+  provider_username varchar(120),
+  email             varchar(254),
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  last_login_at     timestamptz,
+  CONSTRAINT uq_oauth_provider_user UNIQUE (provider, provider_user_id)
+);
+CREATE INDEX IF NOT EXISTS ix_oauth_accounts_user ON oauth_accounts (user_id);
+
+-- =====================================================================
+-- Migrasi idempotent untuk database yang dibuat dari versi schema sebelumnya
+-- =====================================================================
+ALTER TABLE provider_services ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+CREATE INDEX IF NOT EXISTS ix_provider_services_catalog ON provider_services (provider_id, is_active, category);
+CREATE INDEX IF NOT EXISTS ix_provider_services_rate ON provider_services (provider_id, rate_per_1000);
+
+-- =====================================================================
 -- Trigger updated_at
 -- =====================================================================
 DO $$
@@ -606,24 +630,28 @@ FROM product_categories c,
 WHERE c.slug = 'game-topup'
 ON CONFLICT (slug) DO NOTHING;
 
--- SMM Panel per platform (COMING_SOON sampai provider & layanan diatur admin)
+-- SMM Panel: satu produk induk; seluruh layanan diambil real-time dari IndoSMM (tabel provider_services).
+-- Layanan hanya tampil bila environment variable INDOSMM_API_KEY diisi di server.
 INSERT INTO products (category_id, slug, name, short_desc, description, logo_url, status, track_stock, fulfillment, input_fields, sort_order)
-SELECT c.id, v.slug, v.name, v.short_desc, v.short_desc, NULL, 'COMING_SOON', false, 'PROVIDER',
-       '[{"key":"link","label":"Link / Username target","required":true}]'::jsonb, v.sort_order
-FROM product_categories c,
- (VALUES
-  ('smm-instagram','Instagram','Followers, likes, views, dan komentar Instagram',1),
-  ('smm-tiktok','TikTok','Followers, likes, dan views TikTok',2),
-  ('smm-youtube','YouTube','Subscribers, views, dan likes YouTube',3),
-  ('smm-facebook','Facebook','Page likes, followers, dan reactions Facebook',4),
-  ('smm-telegram','Telegram','Members dan views Telegram',5)
- ) AS v(slug,name,short_desc,sort_order)
-WHERE c.slug = 'smm-panel'
+SELECT c.id, 'smm-indosmm', 'SMM Panel', 'Layanan media sosial real-time dari IndoSMM',
+       'Followers, likes, views, komentar, dan layanan media sosial lainnya. Daftar layanan, harga, dan batas min/maks disinkron otomatis dari IndoSMM.',
+       NULL, 'AVAILABLE', false, 'PROVIDER', '[{"key":"link","label":"Link / Username target","required":true}]'::jsonb, 0
+FROM product_categories c WHERE c.slug = 'smm-panel'
 ON CONFLICT (slug) DO NOTHING;
+
+-- Versi lama membuat produk SMM per platform (Coming Soon) — dinonaktifkan karena digantikan katalog IndoSMM
+UPDATE products SET status = 'DISABLED'
+WHERE slug IN ('smm-instagram','smm-tiktok','smm-youtube','smm-facebook','smm-telegram') AND status = 'COMING_SOON';
+
+INSERT INTO providers (name, adapter, api_url, api_key_env, is_active)
+VALUES ('IndoSMM', 'smm_v2', 'https://indosmm.id/api/v2', 'INDOSMM_API_KEY', true)
+ON CONFLICT (name) DO NOTHING;
 
 -- Pengaturan sistem
 INSERT INTO system_settings (key, value) VALUES
   ('maintenance', '{"enabled": false, "message": "Kami sedang melakukan pemeliharaan sistem. Silakan kembali beberapa saat lagi."}'::jsonb),
   ('topup', '{"enabled": false}'::jsonb),
-  ('store', '{"name": "AYAKA STORE", "support_contact": ""}'::jsonb)
+  ('store', '{"name": "AYAKA STORE", "support_contact": ""}'::jsonb),
+  ('smm', '{"markup_percent": 0, "sync_minutes": 5, "enabled": true}'::jsonb),
+  ('whatsapp_channel', '{"enabled": true, "url": "https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o", "title": "Gabung Saluran WhatsApp AYAKA STORE", "message": "Dapatkan info produk baru, promo, dan pengumuman layanan lebih cepat langsung dari WhatsApp."}'::jsonb)
 ON CONFLICT (key) DO NOTHING;

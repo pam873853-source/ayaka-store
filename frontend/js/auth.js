@@ -30,7 +30,7 @@ function applyPayload(data) {
   return session;
 }
 
-export async function login(loginId, password) { return applyPayload((await post("/api/auth/login", { login: loginId, password })).data); }
+export async function login(loginId, password, turnstile_token = null) { return applyPayload((await post("/api/auth/login", { login: loginId, password, turnstile_token })).data); }
 export async function register(payload) { return applyPayload((await post("/api/auth/register", payload)).data); }
 export async function changePassword(current_password, new_password) {
   return applyPayload((await post("/api/auth/change-password", { current_password, new_password })).data);

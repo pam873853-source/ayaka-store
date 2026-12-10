@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from api_keys import api_usage_logger  # noqa: E402
 from config import get_settings  # noqa: E402
 from middleware import RequestContextMiddleware, install_error_handlers, ok  # noqa: E402
-from routes import admin, auth, catalog, me, public_v1, system, topup  # noqa: E402
+from routes import admin, auth, catalog, me, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
@@ -43,8 +43,9 @@ if settings.cors_origins:
                        expose_headers=["X-Request-ID", "Retry-After"], max_age=600)
 install_error_handlers(app)
 
-for r in (system, auth, catalog, me, topup, admin, public_v1):
+for r in (system, public, auth, catalog, me, topup, admin, public_v1, smm_routes):
     app.include_router(r.router)
+app.include_router(smm_routes.admin_router)
 
 
 @app.get("/api/health")
@@ -55,7 +56,7 @@ def health():
 if settings.serve_frontend:  # hanya untuk development lokal
     from fastapi.staticfiles import StaticFiles
 
-    CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://github.com; object-src 'none'"
 
     @app.middleware("http")
     async def static_security_headers(request, call_next):

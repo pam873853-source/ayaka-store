@@ -16,6 +16,7 @@ from models import Role, User, UserProfile, UserRole, UserSession, UserSetting
 from schemas import ChangePasswordIn, LoginIn, RegisterIn
 from security import (CSRF_COOKIE, DUMMY_HASH, REFRESH_COOKIE, hash_password, needs_rehash, sha256_hex,
                       verify_password)
+from human import verify_turnstile
 from services import audit, notify
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -45,6 +46,7 @@ def me_payload(user: User, csrf: str | None = None) -> dict:
 def register(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = client_ip(request)
     rate_limit(db, f"register:{ip}", 5, 3600)
+    verify_turnstile(body.turnstile_token, request)
     if db.scalar(select(User.id).where(User.username == body.username)):
         raise AppError("USERNAME_TAKEN", "Username sudah digunakan", 409, details=[{"field": "username", "message": "Sudah digunakan"}])
     if db.scalar(select(User.id).where(User.email == body.email)):
@@ -71,6 +73,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     ip = client_ip(request)
     rate_limit(db, f"login-ip:{ip}", 20, 300)
     rate_limit(db, f"login-id:{body.login.lower()}", 10, 300)
+    verify_turnstile(body.turnstile_token, request)
     user = find_user_by_login(db, body.login)
     now = datetime.now(timezone.utc)
     if not user:

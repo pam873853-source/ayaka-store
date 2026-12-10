@@ -1,6 +1,8 @@
 // Halaman pengguna: login/daftar, dashboard, transaksi, statistik, top up, profil, pengaturan, docs, maintenance.
 import { get, patch, post, del, upload } from "./api.js";
 import { POLL_STATS_MS } from "./config.js";
+import { API_BASE } from "./config.js";
+import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
 import { $, $$, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
@@ -12,6 +14,19 @@ const pageHead = (title, sub, actions = "") => `<div class="page-head reveal"><d
 const main = () => $("#main");
 
 /* =================================================================== LOGIN / DAFTAR */
+const OAUTH_ERR = {
+  github_disabled: "Login GitHub belum dikonfigurasi oleh admin.",
+  turnstile: "Verifikasi Cloudflare gagal atau kedaluwarsa. Silakan ulangi.",
+  state: "Sesi login GitHub kedaluwarsa atau tidak valid. Silakan coba lagi.",
+  github_token: "GitHub menolak permintaan login. Silakan coba lagi.",
+  github_unreachable: "Tidak dapat terhubung ke GitHub. Coba beberapa saat lagi.",
+  github_profile: "Profil GitHub tidak dapat dibaca.",
+  admin_link: "Email GitHub ini terdaftar sebagai akun admin. Admin wajib masuk dengan password.",
+  email_conflict: "Email GitHub sudah dipakai akun lain yang belum terverifikasi. Masuk dengan password terlebih dahulu.",
+  disabled: "Akun Anda sedang dinonaktifkan.",
+  github_denied: "Anda membatalkan izin login GitHub.",
+};
+
 export async function initLogin() {
   const params = new URLSearchParams(location.search);
   const next = safeNext(params.get("next")) || "dashboard.html";
@@ -31,27 +46,54 @@ export async function initLogin() {
           <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" required maxlength="254" autocomplete="email"><div class="field-error"></div></div>` : `
           <div class="field"><label for="login">Username atau email</label><input class="input" id="login" name="login" required maxlength="254" autocomplete="username" autofocus><div class="field-error"></div></div>`}
           <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" required minlength="${mode === "register" ? 8 : 1}" maxlength="128" autocomplete="${mode === "register" ? "new-password" : "current-password"}">${mode === "register" ? '<div class="hint">Minimal 8 karakter, kombinasi huruf dan angka.</div>' : ""}<div class="field-error"></div></div>
+          <div data-ts hidden></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit">${mode === "login" ? "Masuk" : "Daftar"}</button>
         </form>
+        <div data-gh-wrap hidden><div class="oauth-sep">atau</div>
+          <button class="btn btn-lg btn-github" type="button" data-gh>${githubIcon()} ${mode === "login" ? "Masuk" : "Daftar"} dengan GitHub</button></div>
       </div>
       <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div></div>`;
     $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));
     const form = $("#auth-form");
+    const tsP = turnstileWidget($("[data-ts]"), { action: mode });
+    const needToken = async () => {
+      const ts = await tsP;
+      if (ts.enabled && !ts.token()) { toast("Verifikasi diperlukan", "Selesaikan verifikasi Cloudflare terlebih dahulu.", "error"); return false; }
+      return ts;
+    };
+    publicConfig().then((cfg) => {
+      if (!cfg.github_login) return;
+      $("[data-gh-wrap]").hidden = false;
+      $("[data-gh]").addEventListener("click", async () => {
+        const ts = await needToken(); if (!ts) return;
+        const q = new URLSearchParams({ next });
+        if (ts.enabled) q.set("ts", ts.token());
+        location.href = API_BASE + "/api/auth/github/start?" + q;
+      });
+    });
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); showFieldErrors(form, null);
       if (!form.reportValidity()) return;
+      const ts = await needToken(); if (!ts) return;
       const btn = form.querySelector("button[type=submit]"); setLoading(btn, true);
       const fd = Object.fromEntries(new FormData(form));
+      delete fd["cf-turnstile-response"];
+      const token = ts.enabled ? ts.token() : null;
       try {
-        const s = mode === "login" ? await login(fd.login.trim(), fd.password) : await register({ ...fd, username: fd.username.trim(), email: fd.email.trim() });
+        const s = mode === "login" ? await login(fd.login.trim(), fd.password, token) : await register({ ...fd, username: fd.username.trim(), email: fd.email.trim(), turnstile_token: token });
         if (s.settings?.theme) applyTheme(s.settings.theme);
         toast(mode === "login" ? "Berhasil masuk" : "Akun dibuat", "", "success");
         const admin = s.user.roles.includes("admin");
         location.href = admin && !params.get("next") ? "admin.html" : next;
-      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); }
+      } catch (err) { setLoading(btn, false); ts.reset(); showFieldErrors(form, err); toastError(err); }
     });
   };
   render();
+  const oe = params.get("oauth_error");
+  if (oe) {
+    toast("Login GitHub gagal", OAUTH_ERR[oe] || "Terjadi kesalahan saat masuk dengan GitHub.", "error");
+    params.delete("oauth_error"); history.replaceState(null, "", "login.html" + (params.toString() ? "?" + params : ""));
+  }
 }
 
 /* =================================================================== DASHBOARD */

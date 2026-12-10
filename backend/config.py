@@ -42,9 +42,31 @@ class Settings:
         self.s3_secret_key = os.getenv("S3_SECRET_ACCESS_KEY", "")
         self.s3_public_base = os.getenv("S3_PUBLIC_BASE_URL", "").rstrip("/")
         self.max_upload_bytes = int(os.getenv("MAX_UPLOAD_BYTES", str(2 * 1024 * 1024)))
+        # Cloudflare Turnstile (verifikasi manusia). Aktif hanya bila kedua key diisi.
+        self.turnstile_site_key = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+        self.turnstile_secret_key = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+        self.human_ttl_hours = int(os.getenv("HUMAN_VERIFICATION_TTL_HOURS", "12"))
+        # Login dengan GitHub (OAuth App). Aktif hanya bila client id & secret diisi.
+        self.github_client_id = os.getenv("GITHUB_CLIENT_ID", "").strip()
+        self.github_client_secret = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+        # IndoSMM (provider SMM). Layanan SMM hanya tampil bila INDOSMM_API_KEY diisi.
+        self.indosmm_api_url = os.getenv("INDOSMM_API_URL", "https://indosmm.id/api/v2").strip()
+        self.indosmm_key_env = "INDOSMM_API_KEY"
         # Dev: sajikan folder frontend dari FastAPI (jangan dipakai di Vercel)
         self.serve_frontend = _bool("SERVE_FRONTEND", False)
         self.is_serverless = bool(os.getenv("VERCEL")) or _bool("SERVERLESS", False)
+
+    @property
+    def turnstile_enabled(self) -> bool:
+        return bool(self.turnstile_site_key and self.turnstile_secret_key)
+
+    @property
+    def github_enabled(self) -> bool:
+        return bool(self.github_client_id and self.github_client_secret)
+
+    @property
+    def indosmm_configured(self) -> bool:
+        return bool(os.getenv(self.indosmm_key_env, "").strip())
 
     @property
     def sqlalchemy_url(self) -> str:

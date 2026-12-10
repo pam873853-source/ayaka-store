@@ -25,6 +25,7 @@ class RegisterIn(Strict):
     email: str = Field(max_length=254)
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=128)
+    turnstile_token: str | None = Field(None, max_length=2048)
 
     @field_validator("username")
     @classmethod
@@ -52,6 +53,32 @@ class RegisterIn(Strict):
 class LoginIn(Strict):
     login: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+    turnstile_token: str | None = Field(None, max_length=2048)
+
+
+class HumanVerifyIn(Strict):
+    token: str = Field(min_length=1, max_length=2048)
+
+
+class SmmOrderIn(Strict):
+    service_id: str = Field(min_length=1, max_length=64, pattern=r"^[0-9A-Za-z_-]+$")
+    link: str = Field(min_length=3, max_length=500)
+    quantity: int = Field(1, ge=1, le=100_000_000)
+    comments: str | None = Field(None, max_length=200_000)
+    idempotency_key: str | None = Field(None, max_length=80)
+
+
+class SmmSettingsIn(Strict):
+    markup_percent: float | None = Field(None, ge=0, le=1000)
+    sync_minutes: int | None = Field(None, ge=1, le=1440)
+    enabled: bool | None = None
+
+
+class WhatsappSettingsIn(Strict):
+    enabled: bool | None = None
+    url: str | None = Field(None, max_length=300, pattern=r"^https://(www\.)?(whatsapp\.com|chat\.whatsapp\.com|wa\.me)/.+")
+    title: str | None = Field(None, max_length=120)
+    message: str | None = Field(None, max_length=400)
 
 
 class ChangePasswordIn(Strict):

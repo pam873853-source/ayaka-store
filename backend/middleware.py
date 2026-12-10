@@ -100,6 +100,11 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                 own = f"{request.url.scheme}://{request.url.netloc}"
                 if origin and origin != own and origin not in allowed:
                     return JSONResponse(error_body("CSRF_FAILED", "Origin permintaan tidak diizinkan"), status_code=403)
+            from human import gate_required  # import lokal: hindari import melingkar
+            if gate_required(request):
+                return JSONResponse(error_body("HUMAN_VERIFICATION_REQUIRED",
+                                               "Selesaikan verifikasi keamanan Cloudflare terlebih dahulu"),
+                                    status_code=403)
             try:
                 response = await call_next(request)
             except Exception:

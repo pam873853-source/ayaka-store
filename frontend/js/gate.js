@@ -1,0 +1,166 @@
+// Verifikasi Cloudflare Turnstile (gerbang awal + form login) dan pop-up saluran WhatsApp.
+import { API_BASE } from "./config.js";
+
+const WA_PATH = "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
+export const GH_PATH = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12";
+export const githubIcon = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" aria-hidden="true"><path d="${GH_PATH}"/></svg>`;
+
+let cfgPromise = null;
+export function publicConfig(force = false) {
+  if (!cfgPromise || force) {
+    cfgPromise = fetch(API_BASE + "/api/public/config", { credentials: "include", headers: { Accept: "application/json" } })
+      .then((r) => r.json()).then((j) => (j.success ? j.data : {})).catch(() => ({}));
+  }
+  return cfgPromise;
+}
+
+let tsScript = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!tsScript) {
+    tsScript = new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true; s.defer = true;
+      s.onload = () => res(window.turnstile);
+      s.onerror = () => { tsScript = null; rej(new Error("Skrip Cloudflare Turnstile gagal dimuat")); };
+      document.head.appendChild(s);
+    });
+  }
+  return tsScript;
+}
+
+function themeName() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
+
+/** Render widget Turnstile di container. Mengembalikan kontrol {token(), reset(), ready}. */
+export async function turnstileWidget(container, { action = "login", onToken } = {}) {
+  const cfg = await publicConfig();
+  if (!cfg.turnstile?.enabled) return { enabled: false, token: () => null, reset() {} };
+  let tok = null, id = null;
+  container.hidden = false;
+  container.classList.add("ts-box");
+  try {
+    const ts = await loadTurnstile();
+    id = ts.render(container, {
+      sitekey: cfg.turnstile.site_key, action, theme: themeName(), language: "id",
+      callback: (t) => { tok = t; onToken?.(t); },
+      "expired-callback": () => { tok = null; },
+      "error-callback": () => { tok = null; },
+    });
+  } catch (e) {
+    container.innerHTML = '<p class="field-error">Verifikasi Cloudflare gagal dimuat. Periksa koneksi lalu muat ulang halaman.</p>';
+  }
+  return { enabled: true, token: () => tok, reset() { tok = null; try { window.turnstile?.reset(id); } catch {} } };
+}
+
+/* ---------------------------------------------------------- gerbang awal */
+let gatePromise = null;
+export function ensureHuman(force = false) {
+  if (gatePromise && !force) return gatePromise;
+  gatePromise = (async () => {
+    const cfg = await publicConfig(force);
+    if (!cfg.turnstile?.enabled || (cfg.human_verified && !force)) return true;
+    return showGate(cfg);
+  })();
+  return gatePromise;
+}
+
+function showGate(cfg) {
+  return new Promise((resolve) => {
+    document.documentElement.classList.add("gate-lock");
+    const el = document.createElement("div");
+    el.className = "hv-gate";
+    el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "hv-title");
+    el.innerHTML = `<div class="hv-card">
+        <div class="hv-brand"><span class="brand-mark">A</span><strong>AYAKA STORE</strong></div>
+        <h1 id="hv-title">Verifikasi keamanan</h1>
+        <p class="muted">Kami perlu memastikan Anda bukan bot sebelum membuka website. Proses ini biasanya selesai otomatis dalam beberapa detik.</p>
+        <div class="hv-widget" data-hv-widget></div>
+        <p class="hv-status muted" data-hv-status aria-live="polite">Memuat verifikasi Cloudflare...</p>
+        <p class="faint hv-foot">Dilindungi Cloudflare Turnstile</p>
+      </div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add("open"));
+    const status = el.querySelector("[data-hv-status]");
+    const done = () => {
+      status.textContent = "Verifikasi berhasil. Membuka website...";
+      el.classList.add("closing"); el.classList.remove("open");
+      setTimeout(() => { el.remove(); document.documentElement.classList.remove("gate-lock"); resolve(true); }, 420);
+    };
+    loadTurnstile().then((ts) => {
+      status.textContent = "Selesaikan verifikasi di atas.";
+      const id = ts.render(el.querySelector("[data-hv-widget]"), {
+        sitekey: cfg.turnstile.site_key, action: "gate", theme: themeName(), language: "id",
+        callback: async (token) => {
+          status.textContent = "Memeriksa...";
+          try {
+            const r = await fetch(API_BASE + "/api/human/verify", { method: "POST", credentials: "include",
+              headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token }) });
+            const j = await r.json();
+            if (j.success) return done();
+            status.textContent = j.error?.message || "Verifikasi gagal, silakan coba lagi.";
+          } catch { status.textContent = "Tidak dapat terhubung ke server. Coba lagi."; }
+          try { ts.reset(id); } catch {}
+        },
+        "error-callback": () => { status.textContent = "Verifikasi gagal. Muat ulang halaman bila berulang."; },
+        "expired-callback": () => { status.textContent = "Verifikasi kedaluwarsa, ulangi."; },
+      });
+    }).catch(() => { status.textContent = "Skrip Cloudflare gagal dimuat. Periksa koneksi lalu muat ulang halaman."; });
+  });
+}
+
+/* ------------------------------------------------- pop-up saluran WhatsApp */
+const WA_SKIP = "ayaka_wa_hide", WA_SEEN = "ayaka_wa_seen";
+export async function maybeWhatsappPopup() {
+  const cfg = await publicConfig();
+  const wa = cfg.whatsapp_channel;
+  if (!wa?.enabled || !wa.url) return;
+  try { if (localStorage.getItem(WA_SKIP) === wa.url || sessionStorage.getItem(WA_SEEN)) return; } catch {}
+  setTimeout(() => openWhatsapp(wa), 600);
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function openWhatsapp(wa) {
+  if (document.querySelector(".wa-pop")) return;
+  const prevFocus = document.activeElement;
+  const el = document.createElement("div");
+  el.className = "wa-pop";
+  el.innerHTML = `<div class="wa-card" role="dialog" aria-modal="true" aria-labelledby="wa-title" aria-describedby="wa-msg">
+      <button class="btn btn-ghost btn-icon btn-sm wa-x" type="button" data-wa-close aria-label="Tutup">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <div class="wa-icon"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="${WA_PATH}"/></svg></div>
+      <h2 id="wa-title">${esc(wa.title)}</h2>
+      <p id="wa-msg" class="muted">${esc(wa.message)}</p>
+      <div class="wa-actions">
+        <a class="btn btn-primary wa-join" href="${esc(wa.url)}" target="_blank" rel="noopener noreferrer" data-wa-join>Gabung Saluran</a>
+        <button class="btn btn-ghost" type="button" data-wa-close>Nanti saja</button>
+      </div>
+      <label class="wa-skip"><input type="checkbox" data-wa-skip> Jangan tampilkan lagi</label>
+    </div>`;
+  document.body.appendChild(el);
+  try { sessionStorage.setItem(WA_SEEN, "1"); } catch {}
+  // dua frame agar transisi awal selalu berjalan mulus
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("open")));
+  el.querySelector("[data-wa-join]").focus({ preventScroll: true });
+  const close = () => {
+    try {
+      sessionStorage.setItem(WA_SEEN, "1");
+      if (el.querySelector("[data-wa-skip]").checked) localStorage.setItem(WA_SKIP, wa.url);
+    } catch {}
+    el.classList.remove("open"); el.classList.add("closing");
+    document.removeEventListener("keydown", onKey);
+    setTimeout(() => { el.remove(); prevFocus?.focus?.({ preventScroll: true }); }, 360);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    if (e.key === "Tab") { // jebakan fokus sederhana
+      const f = [...el.querySelectorAll("a,button,input")]; const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-wa-close]")) close(); });
+  el.querySelector("[data-wa-join]").addEventListener("click", () => setTimeout(close, 150));
+}

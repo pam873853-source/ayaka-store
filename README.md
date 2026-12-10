@@ -13,11 +13,13 @@ Platform e-commerce produk digital full-stack: aplikasi premium, game top up, da
 
 ```
 ayaka-store/
-├── frontend/            # Halaman HTML, css/style.css, js/*.js, assets/
-├── backend/             # FastAPI: main.py, routes/, models.py, services.py, seed.py
+├── api/index.py         # Entry point Vercel Python Function (meneruskan ke backend/main.py)
+├── frontend/            # Halaman HTML, css/style.css, js/*.js, assets/ (output statis Vercel)
+├── backend/             # FastAPI: main.py, routes/, models.py, services.py, smm.py, human.py, seed.py
 ├── database/schema.sql  # SATU file schema (tabel, index, trigger, data awal katalog)
 ├── sdk/ayaka.php        # PHP SDK resmi untuk Public API v1
-├── vercel.json          # Build & routing Vercel
+├── requirements.txt     # Dependency Python untuk Vercel (sama dengan backend/requirements.txt)
+├── vercel.json          # Build, rewrite /api, header keamanan
 ├── .python-version      # 3.12
 ├── .env.example         # Daftar environment variable
 └── README.md
@@ -28,7 +30,8 @@ ayaka-store/
 | Halaman | Fungsi |
 |---|---|
 | `index.html` | Landing: navbar, hero, showcase animasi, kategori, App Premium, Game Top Up, SMM Panel, keunggulan, FAQ, footer |
-| `login.html` | Login / daftar (tab), rate limited |
+| `login.html` | Login / daftar (tab), verifikasi Cloudflare Turnstile, login dengan GitHub, rate limited |
+| `smm.html` | SMM Panel: semua layanan IndoSMM (cari, kategori, urutkan, halaman), pemesanan, saldo & total belanja real-time |
 | `products.html`, `product.html` | Katalog per kategori & detail produk + form pemesanan |
 | `dashboard.html` | Ringkasan saldo & transaksi pengguna |
 | `transactions.html` | Riwayat transaksi, filter, detail, pembatalan PENDING |
@@ -42,6 +45,9 @@ ayaka-store/
 ---
 
 ## 1. Siapkan database Neon
+
+> **Update dari versi sebelumnya:** jalankan ulang `database/schema.sql` di Neon SQL Editor. File ini idempoten (pakai `IF NOT EXISTS` + blok migrasi), jadi aman dijalankan di database yang sudah berisi data — menambah tabel `oauth_accounts`, kolom `provider_services.is_active`, produk `smm-indosmm`, dan setting baru.
+
 
 1. Buat project di [Neon](https://neon.tech), salin connection string **pooled** (host berisi `-pooler`) dengan `sslmode=require`.
 2. Jalankan schema (satu file):
@@ -68,7 +74,13 @@ Salin `.env.example` dan isi nilainya (di Vercel: Project → Settings → Envir
 | `COOKIE_SECURE`, `COOKIE_SAMESITE`, `COOKIE_DOMAIN` | – | Default aman: `true` / `lax` |
 | `CORS_ORIGINS` | – | Hanya bila frontend & API beda domain |
 | `S3_*` | disarankan | Object storage untuk avatar & logo |
-| `SMM_PROVIDER_KEY` (nama bebas) | – | API key provider SMM, hanya di server |
+| `INDOSMM_API_KEY` | untuk SMM | API key IndoSMM. Kosong = SMM Panel tidak menampilkan layanan apa pun |
+| `INDOSMM_API_URL` | – | Default `https://indosmm.id/api/v2` |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | disarankan | Cloudflare Turnstile. Kosong = verifikasi nonaktif |
+| `HUMAN_VERIFICATION_TTL_HOURS` | – | Masa berlaku verifikasi awal (default 12 jam) |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | – | Login dengan GitHub. Kosong = tombol GitHub disembunyikan |
+| `PUBLIC_API_BASE_URL` | disarankan | URL publik (mis. `https://ayaka-store.vercel.app`), dipakai untuk callback GitHub |
+| `SMM_PROVIDER_KEY` (nama bebas) | – | API key provider SMM tambahan, hanya di server |
 
 ## 3. Admin awal (bootstrap)
 
@@ -107,12 +119,15 @@ Buka `http://localhost:8000` — FastAPI ikut menyajikan folder `frontend/` dan 
 
 ## 5. Deploy ke Vercel
 
-Vercel tidak menjalankan FastAPI sebagai server permanen. Proyek ini memakai **Vercel Python Functions**:
+Vercel tidak menjalankan FastAPI sebagai server permanen. Proyek ini memakai **Vercel Python Functions** dengan struktur zero-config:
 
-- `vercel.json` mem-build `backend/main.py` dengan `@vercel/python` (aplikasi ASGI dibungkus sebagai function) dan menyajikan `frontend/**` serta `sdk/**` sebagai file statis.
-- Semua request `/api/*` diarahkan ke function; `/` ke `frontend/index.html`.
-- Setiap request berjalan stateless: sesi, rate limit, maintenance, dan statistik disimpan di PostgreSQL (bukan memori proses).
+- `vercel.json` → `"framework": null`, `outputDirectory: "frontend"`: seluruh isi `frontend/` disajikan sebagai file statis di root domain (`/`, `/login.html`, `/smm.html`, ...). `buildCommand` menyalin `sdk/ayaka.php` ke `/sdk/ayaka.php`.
+- `api/index.py` adalah function Python; `rewrites` mengarahkan semua `/api/*` ke function ini, yang meneruskan request ke aplikasi FastAPI di `backend/` (`includeFiles: backend/**`).
+- `frontend/404.html` dipakai sebagai halaman 404 kustom.
+- Setiap request berjalan stateless: sesi, rate limit, maintenance, cache layanan SMM, dan statistik disimpan di PostgreSQL (bukan memori proses).
 - Gunakan URL Neon **pooled** agar koneksi function tidak menghabiskan limit.
+
+**Memperbaiki `404 NOT_FOUND`:** di Vercel → Project → Settings → General pastikan **Root Directory kosong** (root repo, bukan `frontend` atau `backend`) dan **Framework Preset = Other**. Output Directory/Build Command biarkan default (sudah diatur `vercel.json`). Lalu Redeploy.
 
 Langkah:
 
@@ -151,12 +166,39 @@ Status yang tersedia: `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED`.
 
 Status **COMING SOON**. Endpoint `/api/topup/*` menolak request selama belum ada payment gateway. Untuk integrasi: buat kelas turunan `PaymentGatewayAdapter` di `backend/services.py`, daftarkan di `PAYMENT_GATEWAYS`, aktifkan `payment_methods` dan setting `topup`. Sementara itu admin dapat menyesuaikan saldo pengguna secara manual (Admin → Users), tercatat di ledger & audit log.
 
-## SMM Panel
+## SMM Panel (IndoSMM)
 
-- Admin → SMM Provider: isi nama, URL API, jenis adapter (`smm_v2` — format umum `key/action=services|add|status|balance`), dan **nama environment variable** yang berisi API key (mis. `SMM_PROVIDER_KEY`).
+- Set `INDOSMM_API_KEY` di Vercel lalu redeploy. Tanpa variable ini, halaman SMM Panel menampilkan pemberitahuan "belum aktif" dan **tidak ada layanan yang ditampilkan**.
+- Backend mengambil daftar layanan dari `action=services` IndoSMM, menyimpannya ke tabel `provider_services` (upsert per 1000 baris), dan menyinkronkan ulang otomatis setiap `sync_minutes` (default 5 menit) saat halaman diakses. Layanan yang dihapus provider otomatis dinonaktifkan. Admin bisa memaksa sinkron (Admin → SMM Provider → Sinkron sekarang).
+- Semua layanan ditampilkan (jumlahnya mengikuti IndoSMM, saat ini sekitar 9.773) dengan pencarian, filter kategori, urutan harga, dan paginasi 50 per halaman agar tetap ringan.
+- Harga jual = harga IndoSMM × (1 + markup %) — markup diatur admin (default 0%).
+- Pemesanan: saldo divalidasi & dipotong dalam transaksi DB → pesanan `PENDING` → dikirim ke IndoSMM (`action=add`). Bila IndoSMM menolak → `FAILED` dan saldo dikembalikan otomatis. Bila diterima → `PROCESSING`; status diperbarui lewat `action=status` (multi) — `Completed` → `SUCCESS`, `Partial` → `SUCCESS` dengan refund sisa, `Canceled`/`Refunded` → `CANCELLED` + refund.
+- Saldo akun dan total belanja (hanya pesanan `SUCCESS`) di-polling setiap 10 detik dan saat tab aktif kembali; saldo di header semua halaman diperbarui setiap 15 detik.
+- Tipe layanan yang bisa dipesan dari website: `Default`, `Package`, `Custom Comments`. Tipe lain (mis. Subscriptions, Poll) tetap ditampilkan tetapi ditandai "Belum didukung".
+
+### Provider SMM lain (opsional)
+
+- Admin → SMM Provider → Provider lain: isi nama, URL API, jenis adapter (`smm_v2` — format umum `key/action=services|add|status|balance`), dan **nama environment variable** yang berisi API key (mis. `SMM_PROVIDER_KEY`).
 - API key provider hanya dibaca server dari environment, tidak pernah disimpan di database maupun dikirim ke browser.
 - Tombol "Tes koneksi" & "Sinkron layanan" memanggil provider sungguhan; integrasi dianggap aktif hanya bila credential tersedia dan tes berhasil.
 - Provider lain: tambahkan kelas `ProviderAdapter` di `services.py` dan daftarkan di `ADAPTERS`.
+
+## Verifikasi Cloudflare Turnstile
+
+- Saat website dibuka, pengunjung melihat layar verifikasi Turnstile. Token diverifikasi server (`/api/human/verify` → Cloudflare siteverify) lalu disimpan sebagai cookie HttpOnly `ayaka_hv` (berlaku `HUMAN_VERIFICATION_TTL_HOURS`). Selama belum terverifikasi, endpoint API (kecuali konfigurasi publik, health, dan Public API v1 ber-API key) menolak request dengan `HUMAN_VERIFICATION_REQUIRED`.
+- Form login, daftar, login admin, dan tombol GitHub juga wajib menyertakan token Turnstile baru yang diverifikasi di server.
+- CSP sudah mengizinkan `https://challenges.cloudflare.com`.
+
+## Login dengan GitHub
+
+1. GitHub → Settings → Developer settings → OAuth Apps → New OAuth App.
+2. Homepage URL: `https://DOMAIN-ANDA`, Authorization callback URL: `https://DOMAIN-ANDA/api/auth/github/callback`.
+3. Isi `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET` di Vercel, set `PUBLIC_API_BASE_URL=https://DOMAIN-ANDA`, redeploy.
+- Akun GitHub ditautkan lewat tabel `oauth_accounts`. Bila email utama GitHub terverifikasi cocok dengan akun pelanggan yang sudah ada, akun ditautkan; akun admin tidak pernah bisa ditautkan otomatis (admin wajib login dengan password). Bila belum ada akun, akun pelanggan baru dibuat.
+
+## Pop-up saluran WhatsApp
+
+Pop-up muncul halus (fade + scale, blur latar) sekitar 0,6 detik setelah website terbuka, sekali per sesi browser, dengan opsi "Jangan tampilkan lagi". Link, judul, pesan, dan status aktif bisa diubah di Admin → Settings → Pop-up saluran WhatsApp (default: saluran AYAKA STORE).
 
 ## Maintenance
 
@@ -218,3 +260,5 @@ Dokumentasi lengkap dan daftar kode error: `/docs.html`.
 - Top Up Saldo, Game Top Up, dan produk COMING SOON memang belum bisa dibeli sampai dikonfigurasi.
 - Harga & stok hanya berasal dari input admin — tidak ada angka dummy.
 - Statistik (pengunjung, transaksi, pendapatan) dihitung langsung dari database.
+- Integrasi IndoSMM diuji dengan server tiruan berformat API v2 yang sama (9.773 layanan) karena API key asli tidak tersedia saat pengembangan; respons `{"error":"Invalid API key"}` dari server IndoSMM asli sudah dikonfirmasi ditangani. Jumlah layanan yang tampil selalu mengikuti data IndoSMM saat itu.
+- Refill dan cancel pesanan SMM belum disediakan untuk pelanggan (klien API sudah mendukungnya di `backend/smm.py`).

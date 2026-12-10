@@ -17,7 +17,7 @@ from middleware import AppError, client_ip, ok
 from models import (AdminLog, ApiKey, ApiUsageLog, MaintenanceLog, Order, Product, ProductCategory, ProductPackage,
                     ProductStock, Provider, ProviderService, Role, StockMovement, Transaction, TransactionLog, User,
                     UserRole)
-from schemas import (ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
+from schemas import (WhatsappSettingsIn, ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
                      ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockIn, StoreSettingsIn, UserPatch)
 from security import clean_text
 from services import (ProviderError, _ledger, admin_overview, audit, change_stock, get_adapter, get_setting,
@@ -491,8 +491,21 @@ def api_usage(limit: int = Query(50, le=200), db: Session = Depends(get_db),
 # ================================================================ pengaturan & audit
 @router.get("/settings")
 def settings_get(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("settings.manage"))):
+    from routes.public import whatsapp_setting
     return ok({"store": get_setting(db, "store"), "topup": get_setting(db, "topup"),
-               "maintenance": maintenance_state(db)})
+               "maintenance": maintenance_state(db), "whatsapp_channel": whatsapp_setting(db)})
+
+
+@router.patch("/settings/whatsapp")
+def settings_whatsapp(body: WhatsappSettingsIn, request: Request, db: Session = Depends(get_db),
+                      cu: CurrentUser = Depends(admin_perm("settings.manage"))):
+    from routes.public import whatsapp_setting
+    cur = whatsapp_setting(db)
+    cur.update(body.model_dump(exclude_none=True))
+    put_setting(db, "whatsapp_channel", cur, cu.id)
+    audit(db, cu.id, "settings.whatsapp", "system", "whatsapp_channel", cur, client_ip(request))
+    db.commit()
+    return ok(cur)
 
 
 @router.patch("/settings/store")

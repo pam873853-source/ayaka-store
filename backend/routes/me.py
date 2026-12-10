@@ -67,6 +67,18 @@ def update_settings(body: SettingsIn, cu: CurrentUser = Depends(get_current_user
     return ok({"theme": st.theme, "sidebar_collapsed": st.sidebar_collapsed, "notify_order_email": st.notify_order_email})
 
 
+@router.get("/balance")
+def my_balance(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Saldo & total belanja real-time (dibaca langsung dari database setiap permintaan)."""
+    row = db.execute(text("""
+        SELECT coalesce(sum(total_amount) FILTER (WHERE status='SUCCESS'),0) AS spent,
+               count(*) FILTER (WHERE status IN ('PENDING','PROCESSING')) AS active
+        FROM orders WHERE user_id = :u"""), {"u": cu.id}).mappings().one()
+    db.refresh(cu.user)
+    return ok({"balance": float(cu.user.balance), "total_spent": float(row["spent"]), "active_orders": row["active"],
+               "server_time": datetime.now(timezone.utc)})
+
+
 @router.get("/dashboard")
 def dashboard(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     row = db.execute(text("""

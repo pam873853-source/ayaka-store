@@ -184,7 +184,7 @@ const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionO
     if (en.isIntersecting) { el.dataset.dir = dirDown ? "up" : "down"; requestAnimationFrame(() => el.classList.add("in")); }
     else { el.classList.remove("in"); el.dataset.dir = dirDown ? "down" : "up"; }
   }
-}, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }) : null;
+}, { threshold: 0, rootMargin: "0px 0px -8% 0px" }) : null;
 export function observeReveal(root = document) {
   $$(".reveal:not([data-obs])", root).forEach((el) => { el.dataset.obs = "1"; if (io) io.observe(el); else el.classList.add("in"); });
   $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));
@@ -240,7 +240,7 @@ export const NAV = [
   { group: "Produk" },
   { id: "app-premium", label: "App Premium", icon: "app", href: "products.html?category=app-premium" },
   { id: "game-topup", label: "Game Top Up", icon: "game", href: "products.html?category=game-topup" },
-  { id: "smm-panel", label: "SMM Panel", icon: "smm", href: "products.html?category=smm-panel" },
+  { id: "smm-panel", label: "SMM Panel", icon: "smm", href: "smm.html" },
   { group: "Akun" },
   { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Soon" },
   { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
@@ -250,7 +250,7 @@ export const NAV = [
 ];
 const BOTTOM = [
   { id: "home", label: "Home", icon: "home", href: "dashboard.html", match: ["home", "dashboard"] },
-  { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "product"] },
+  { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "smm", "product"] },
   { id: "transactions", label: "Transaksi", icon: "receipt", href: "transactions.html", match: ["transactions", "topup"] },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html", match: ["statistics"] },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html", match: ["profile", "settings"] },
@@ -344,12 +344,15 @@ const PAGES = {
   settings: () => import("./pages.js").then((m) => m.initSettings()),
   docs: () => import("./pages.js").then((m) => m.initDocs()),
   maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
+  smm: () => import("./smm.js").then((m) => m.initSmm()),
   admin: () => import("./admin.js").then((m) => m.initAdmin()),
 };
 
 async function boot() {
   const page = document.body.dataset.page;
   const shell = document.body.dataset.shell;
+  const gate = await import("./gate.js");
+  await gate.ensureHuman();
   const s = await loadSession();
   if (s?.settings?.theme) applyTheme(s.settings.theme);
   if (shell) {
@@ -364,6 +367,20 @@ async function boot() {
   try { await PAGES[page]?.(); }
   catch (e) { console.error(e); toastError(e); }
   observeReveal();
+  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
+  if (s && page !== "admin") startBalancePolling();
+}
+
+/* Saldo real-time: perbarui semua [data-balance] berkala & saat tab aktif kembali */
+let balTimer = null;
+export function startBalancePolling(ms = 15000) {
+  if (balTimer) return;
+  const tick = async () => {
+    if (document.hidden) return;
+    try { const { data } = await get("/api/me/balance"); refreshBalance(data.balance); window.dispatchEvent(new CustomEvent("ayaka:balance", { detail: data })); } catch {}
+  };
+  balTimer = setInterval(tick, ms);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
 
 export function loadChartJs() {

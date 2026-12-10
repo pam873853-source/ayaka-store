@@ -44,6 +44,11 @@ export async function api(path, { method = "GET", body, form, retry = true, sign
   if (res.status === 401 && retry && !path.startsWith("/api/auth/")) {
     if (await doRefresh()) return api(path, { method, body, form, retry: false, signal });
   }
+  if (res.status === 403 && json?.error?.code === "HUMAN_VERIFICATION_REQUIRED" && retry) {
+    const { ensureHuman } = await import("./gate.js");
+    await ensureHuman(true);
+    return api(path, { method, body, form, retry: false, signal });
+  }
   if (res.status === 503 && json?.error?.code === "MAINTENANCE") {
     window.dispatchEvent(new CustomEvent("ayaka:maintenance"));
   }
