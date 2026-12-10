@@ -128,22 +128,32 @@ async function vProducts(cat) {
   const title = cat === "app-premium" ? "App Premium" : cat === "game-topup" ? "Game Top Up" : "Manage Products";
   const load = async () => {
     const { data } = await get("/api/admin/products" + (cat ? `?category=${cat}` : ""));
-    main().innerHTML = head(title, cat === "game-topup" ? "Seluruh game berstatus COMING SOON sampai Anda menambahkan paket & mengaktifkannya." : "Kelola produk, status, logo, paket, dan harga.",
+    main().innerHTML = head(title, "Kelola produk, status, logo, paket, dan harga.",
       `<button class="btn btn-primary" data-new>${icon("plus")} Produk baru</button>`) +
-      `<section class="card">${data.length ? table(["Produk", "Kategori", "Status", "Paket", "#Harga mulai", "#Stok", ""], data.map((p) => `<tr><td><span class="row">${logo(p, "sm")}<span><strong>${esc(p.name)}</strong><br><small class="faint mono">${esc(p.slug)}</small></span></span></td><td>${esc(p.category.name)}</td>
+      `<div class="notice">${icon("info")}<span>Cara membuka produk COMING SOON: klik <strong>Harga</strong> → tambah paket beserta harganya${cat === "game-topup" ? " (mis. 86 Diamonds — Rp20.000)" : " (mis. 1 Bulan — Rp25.000) dan isi stok bila \"Lacak stok\" aktif"} → klik <strong>Aktifkan</strong>. Produk tidak bisa diaktifkan tanpa harga.</span></div>
+      <section class="card">${data.length ? table(["Produk", "Kategori", "Status", "Paket", "#Harga mulai", "#Stok", ""], data.map((p) => `<tr><td><span class="row">${logo(p, "sm")}<span><strong>${esc(p.name)}</strong><br><small class="faint mono">${esc(p.slug)}</small></span></span></td><td>${esc(p.category.name)}</td>
         <td><select class="select" style="height:34px;min-width:150px" data-status="${esc(p.id)}" aria-label="Status ${esc(p.name)}">${STATUSES.map((s) => `<option ${s === p.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-        <td>${num(p.packages.length)}</td><td class="num">${rupiah(p.price_from)}</td><td class="num">${p.track_stock ? num(p.stock_total) : "—"}</td><td><button class="btn btn-sm" data-edit="${esc(p.id)}">${icon("edit")} Kelola</button></td></tr>`)) : emptyState("Belum ada produk", "", "package")}</section>`;
+        <td>${num(p.packages.length)}</td><td class="num">${p.price_from != null ? rupiah(p.price_from) : '<span class="faint">Belum diatur</span>'}</td><td class="num">${p.track_stock ? num(p.stock_total) : "—"}</td>
+        <td class="row" style="gap:.3rem;flex-wrap:nowrap"><button class="btn btn-sm" data-edit="${esc(p.id)}">${icon("edit")} Harga</button>
+          ${p.status !== "AVAILABLE" && p.slug !== "smm-indosmm" ? `<button class="btn btn-sm btn-primary" data-activate="${esc(p.id)}">Aktifkan</button>` : ""}</td></tr>`)) : emptyState("Belum ada produk", "", "package")}</section>`;
     $$("[data-status]").forEach((s) => s.addEventListener("change", async () => {
       try { await patch(`/api/admin/products/${s.dataset.status}`, { status: s.value }); toast("Status diperbarui", s.value, "success"); }
       catch (e) { toastError(e); load(); }
     }));
     $$("[data-edit]").forEach((b) => b.addEventListener("click", () => productModal(data.find((p) => p.id === b.dataset.edit), load)));
+    $$("[data-activate]").forEach((b) => b.addEventListener("click", async () => {
+      const p = data.find((x) => x.id === b.dataset.activate);
+      if (!p.packages.some((k) => k.is_active)) { toast("Atur harga dulu", `Tambahkan paket & harga untuk ${p.name}, lalu aktifkan.`, "error"); productModal(p, load, null, true); return; }
+      setLoading(b, true);
+      try { await patch(`/api/admin/products/${p.id}`, { status: "AVAILABLE" }); toast(`${p.name} sekarang AVAILABLE`, "Produk bisa dibeli pelanggan.", "success"); load(); }
+      catch (e) { setLoading(b, false); toastError(e); }
+    }));
     $("[data-new]").addEventListener("click", () => productModal(null, load, cat));
   };
   await load();
 }
 
-function productModal(p, reload, cat) {
+function productModal(p, reload, cat, focusPkg = false) {
   const f = p || { name: "", slug: "", short_desc: "", description: "", status: "COMING_SOON", track_stock: true, fulfillment: "MANUAL", input_fields: [], sort_order: 0, category: { slug: cat || "app-premium" }, packages: [] };
   const m = modal({ title: p ? `Kelola ${p.name}` : "Produk baru", wide: true, body: `<div class="stack">
     ${p ? `<div class="row">${logo(p, "lg")}<div class="stack-sm"><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" class="sr-only"><label for="logo-file" class="btn btn-sm" tabindex="0">${icon("upload")} Upload logo resmi</label><span class="hint">Gunakan logo resmi sesuai izin merek. PNG/JPG/WEBP, maks 2 MB.</span></div></div>` : ""}
@@ -162,7 +172,8 @@ function productModal(p, reload, cat) {
       <div class="field"><label>Field input pelanggan (JSON)</label><textarea class="textarea mono" name="input_fields" style="font-size:.8rem">${esc(JSON.stringify(f.input_fields || [], null, 1))}</textarea><div class="hint">Contoh: [{"key":"email","label":"Email akun","type":"email","required":true}]</div><div class="field-error"></div></div>
       <button class="btn btn-primary" type="submit" style="justify-self:start">${p ? "Simpan produk" : "Buat produk"}</button>
     </form>
-    ${p ? `<div class="divider"></div><div class="row-between"><h3 class="h3">Paket & harga</h3></div><div id="pkgs"></div>
+    ${p ? `<div class="divider"></div><div class="row-between" id="pkg-head"><h3 class="h3">Paket & harga</h3>
+      <span class="row" style="gap:.5rem">${badge(p.status)}${p.status !== "AVAILABLE" ? `<button class="btn btn-sm btn-primary" type="button" data-act-now>Aktifkan sekarang</button>` : ""}</span></div><div id="pkgs"></div>
       <form id="pkf" class="stack" novalidate><span class="label">Tambah paket</span><div class="inline-form">
         <div class="field"><label>Nama paket</label><input class="input" name="name" required maxlength="120" placeholder="1 Bulan"></div>
         <div class="field"><label>Durasi</label><input class="input" name="duration_label" maxlength="60" placeholder="30 hari"></div>
@@ -193,6 +204,14 @@ function productModal(p, reload, cat) {
   };
   const refresh = async () => { const { data } = await get("/api/admin/products"); p = data.find((x) => x.id === p.id); renderPkgs(); reload(); };
   renderPkgs();
+  if (focusPkg) setTimeout(() => m.root.querySelector("#pkg-head")?.scrollIntoView({ behavior: "smooth", block: "start" }), 320);
+  m.root.querySelector("[data-act-now]")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    if (!p.packages.some((k) => k.is_active)) { toast("Atur harga dulu", "Tambahkan minimal satu paket aktif beserta harganya.", "error"); m.root.querySelector("#pkf [name=name]")?.focus(); return; }
+    setLoading(b, true);
+    try { await patch(`/api/admin/products/${p.id}`, { status: "AVAILABLE" }); toast(`${p.name} sekarang AVAILABLE`, "", "success"); m.close(); reload(); }
+    catch (err) { setLoading(b, false); toastError(err); }
+  });
 
   m.root.querySelector("#logo-file")?.addEventListener("change", async (e) => {
     const file = e.target.files[0]; if (!file) return;

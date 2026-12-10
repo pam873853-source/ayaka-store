@@ -87,6 +87,13 @@ def patch_product(pid: uuid.UUID, body: ProductPatch, request: Request, db: Sess
                   cu: CurrentUser = Depends(admin_perm("products.manage"))):
     p = _product(db, pid)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("status") == "AVAILABLE" and p.status != "AVAILABLE" and p.slug != "smm-indosmm":
+        # Jangan tampilkan produk sebagai tersedia tanpa harga sungguhan dari admin
+        priced = db.scalar(select(func.count()).select_from(ProductPackage)
+                           .where(ProductPackage.product_id == p.id, ProductPackage.is_active.is_(True)))
+        if not priced:
+            raise AppError("PRICE_REQUIRED", "Tambahkan minimal satu paket aktif beserta harganya sebelum mengaktifkan produk", 409,
+                           [{"field": "status", "message": "Belum ada paket & harga"}])
     before = {k: getattr(p, k) for k in changes if k != "input_fields"}
     for k, v in changes.items():
         setattr(p, k, v)

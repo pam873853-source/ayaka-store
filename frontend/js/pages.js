@@ -27,6 +27,27 @@ const OAUTH_ERR = {
   github_denied: "Anda membatalkan izin login GitHub.",
 };
 
+const SOCIAL = [["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"], ["Facebook", "facebook"], ["Telegram", "telegram"],
+  ["X (Twitter)", "x"], ["Threads", "threads"], ["Spotify", "spotify"], ["Discord", "discord"], ["Twitch", "twitch"], ["Snapchat", "snapchat"],
+  ["Shopee", "shopee"], ["Pinterest", "pinterest"], ["LinkedIn", "linkedin"], ["WhatsApp", "whatsapp"]];
+let catalogCache = null;
+async function fillShowcase() {
+  const item = (p) => `<span class="marquee-item">${logo(p, "sm")}${esc(p.name)}</span>`;
+  const fill = (key, arr) => {
+    const el = document.querySelector(`[data-mq="${key}"]`);
+    if (!el || !arr.length) { el?.closest(".marquee")?.remove(); return; }
+    let row = [...arr]; while (row.length < 10) row = row.concat(arr);   // cukup panjang untuk layar lebar
+    el.innerHTML = [...row, ...row].map(item).join("");                  // diduplikasi agar loop mulus (-50%)
+  };
+  fill("social", SOCIAL.map(([name, slug]) => ({ name, logo_url: `/assets/logos/${slug}.svg` })));
+  try {
+    catalogCache = catalogCache || (await get("/api/catalog")).data;
+    const all = catalogCache.flatMap((c) => c.products);
+    fill("app", all.filter((p) => p.category.slug === "app-premium"));
+    fill("game", all.filter((p) => p.category.slug === "game-topup"));
+  } catch { fill("app", []); fill("game", []); }
+}
+
 export async function initLogin() {
   const params = new URLSearchParams(location.search);
   const next = safeNext(params.get("next")) || "dashboard.html";
@@ -52,7 +73,14 @@ export async function initLogin() {
         <div data-gh-wrap hidden><div class="oauth-sep">atau</div>
           <button class="btn btn-lg btn-github" type="button" data-gh>${githubIcon()} ${mode === "login" ? "Masuk" : "Daftar"} dengan GitHub</button></div>
       </div>
-      <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div></div>`;
+      <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div>
+      <section class="auth-showcase" aria-label="Produk di AYAKA STORE">
+        <p class="auth-showcase-title">App premium, top up game, dan layanan sosial media dalam satu akun</p>
+        <div class="marquee"><div class="marquee-track" data-mq="app"></div></div>
+        <div class="marquee reverse"><div class="marquee-track" data-mq="game"></div></div>
+        <div class="marquee"><div class="marquee-track" data-mq="social"></div></div>
+      </section></div>`;
+    fillShowcase();
     $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));
     const form = $("#auth-form");
     const tsP = turnstileWidget($("[data-ts]"), { action: mode });

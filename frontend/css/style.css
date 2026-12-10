@@ -99,7 +99,7 @@ p { margin: 0; }
 .check input { width: 18px; height: 18px; accent-color: var(--text); }
 
 /* switch */
-.switch { position: relative; width: 46px; height: 26px; flex: none; }
+.switch { display: inline-block; position: relative; width: 46px; height: 26px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
 .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--border-strong); cursor: pointer; transition: background var(--t-fast); }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); transition: transform var(--t) var(--ease); }
@@ -498,3 +498,19 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 @media (max-width: 640px) { .smm-row { flex-direction: column; align-items: stretch; } .smm-side { justify-content: space-between; } .smm-side .stack-sm { text-align: left !important; } }
 .card-sub { padding: .8rem 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2, var(--bg)); }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Showcase logo di halaman login */
+.auth-wrap:has(.auth-showcase) { grid-template-rows: 1fr auto; align-items: center; gap: 1.6rem; padding-top: 1.4rem; padding-bottom: 1.2rem; overflow: hidden; }
+.auth-showcase { width: 100%; max-width: 1180px; display: grid; gap: .1rem; align-self: end; }
+.auth-showcase-title { text-align: center; color: var(--muted); font-size: .85rem; margin: 0 0 .4rem; padding: 0 1rem; }
+.auth-showcase .marquee { padding: .45rem 0; }
+.auth-showcase .marquee-track { animation-duration: 55s; }
+.auth-showcase .marquee.reverse .marquee-track { animation-duration: 65s; }
+.auth-showcase .marquee-item { font-size: .85rem; padding: .45rem .9rem .45rem .45rem; }
+.auth-showcase .marquee-item .logo-tile { width: 32px; height: 32px; border-radius: 9px; }
+@media (prefers-reduced-motion: reduce) { .auth-showcase .marquee-track { flex-wrap: nowrap; justify-content: flex-start; } }
+
+/* Cegah tabel lebar mendorong halaman keluar layar: biarkan .table-wrap yang di-scroll */
+.content > *, .content .card, .grid > *, .grid-2 > * { min-width: 0; }
+.table-wrap { max-width: 100%; }
+.table select.select { min-width: 172px !important; }
