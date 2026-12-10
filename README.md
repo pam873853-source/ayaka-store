@@ -18,7 +18,7 @@ ayaka-store/
 ├── backend/             # FastAPI: main.py, routes/, models.py, services.py, smm.py, human.py, seed.py
 ├── database/schema.sql  # SATU file schema (tabel, index, trigger, data awal katalog)
 ├── sdk/ayaka.php        # PHP SDK resmi untuk Public API v1
-├── requirements.txt     # Dependency Python untuk Vercel (sama dengan backend/requirements.txt)
+├── requirements.txt     # Dependency Python (dipakai Vercel & lokal)
 ├── vercel.json          # Build, rewrite /api, header keamanan
 ├── .python-version      # 3.12
 ├── .env.example         # Daftar environment variable
@@ -95,7 +95,7 @@ ADMIN_BOOTSTRAP_EMAIL=admin@domain-anda.com
 Lalu jalankan seed (sekali, dari komputer lokal yang terhubung ke Neon):
 
 ```bash
-pip install -r backend/requirements.txt
+pip install -r requirements.txt uvicorn[standard]
 set -a; . ./.env.local; set +a
 python backend/seed.py
 ```
@@ -108,7 +108,7 @@ Admin dibuat dengan flag `must_change_password`. Saat login pertama di `/admin.h
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -r backend/requirements.txt
+pip install -r requirements.txt uvicorn[standard]
 cp .env.example .env.local   # isi DATABASE_URL, JWT_SECRET, dst.
 # untuk lokal tanpa HTTPS: COOKIE_SECURE=false, APP_ENV=development, SERVE_FRONTEND=true
 set -a; . ./.env.local; set +a
@@ -126,6 +126,8 @@ Vercel tidak menjalankan FastAPI sebagai server permanen. Proyek ini memakai **V
 - `frontend/404.html` dipakai sebagai halaman 404 kustom.
 - Setiap request berjalan stateless: sesi, rate limit, maintenance, cache layanan SMM, dan statistik disimpan di PostgreSQL (bukan memori proses).
 - Gunakan URL Neon **pooled** agar koneksi function tidak menghabiskan limit.
+
+**Saat import proyek di Vercel** dan muncul pilihan beberapa aplikasi/folder, pilih yang **Root Directory `./`** (root repo). Jangan pilih `backend` — bila Root Directory = `backend`, folder `frontend/` tidak ikut ter-deploy sehingga semua halaman menjadi `404 NOT_FOUND`.
 
 **Memperbaiki `404 NOT_FOUND`:** di Vercel → Project → Settings → General pastikan **Root Directory kosong** (root repo, bukan `frontend` atau `backend`) dan **Framework Preset = Other**. Output Directory/Build Command biarkan default (sudah diatur `vercel.json`). Lalu Redeploy.
 
