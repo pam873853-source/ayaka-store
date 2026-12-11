@@ -14,7 +14,7 @@ from database import get_db
 from middleware import AppError, ok
 from models import Order, Product, ProductPackage
 from schemas import ApiOrderIn
-from services import create_order, ser_order, sync_provider_order
+from services import create_order, effective_max_qty, ser_order, sync_provider_order
 
 router = APIRouter(prefix="/api/v1", tags=["public-api"], dependencies=[Depends(maintenance_guard)])
 
@@ -23,7 +23,7 @@ def _ser_service(pkg: ProductPackage) -> dict:
     p = pkg.product
     return {"id": str(pkg.id), "name": f"{p.name} — {pkg.name}", "product": p.name, "product_slug": p.slug,
             "category": p.category.slug, "pricing_mode": pkg.pricing_mode, "price": float(pkg.price),
-            "min": pkg.min_qty, "max": pkg.max_qty, "duration": pkg.duration_label,
+            "min": pkg.min_qty, "max": effective_max_qty(pkg), "duration": pkg.duration_label,
             "stock": (pkg.stock.quantity if pkg.stock else 0) if p.track_stock else None,
             "fields": p.input_fields, "description": pkg.description}
 

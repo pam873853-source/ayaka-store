@@ -757,3 +757,10 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .key-meta dd { margin: .15rem 0 0; font-size: .84rem; overflow-wrap: anywhere; }
 .key-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 @media (max-width: 420px) { .key-meta { grid-template-columns: 1fr 1fr; } .key-actions .btn { flex: 1 1 auto; justify-content: center; } }
+
+/* Stepper jumlah (tombol - / +) di form pemesanan */
+.qty-stepper { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: .5rem; align-items: stretch; max-width: 260px; }
+.qty-stepper .qty-btn { height: 46px; padding: 0; justify-content: center; font-size: 1.35rem; font-weight: 600; line-height: 1; border-radius: 12px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; }
+.qty-stepper .qty-btn:disabled { opacity: .4; cursor: not-allowed; }
+.qty-stepper .qty-input { height: 46px; text-align: center; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.qty-stepper .qty-input::-webkit-outer-spin-button, .qty-stepper .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

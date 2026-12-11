@@ -163,9 +163,19 @@ export async function initProductDetail() {
     const pk = pkgs.find((p) => p.id === selected);
     const fields = (product.input_fields || []).map((f) => `<div class="field"><label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? " *" : ""}</label>
       <input class="input" id="f-${esc(f.key)}" name="${esc(f.key)}" data-target type="${f.type === "email" ? "email" : f.type === "url" ? "url" : "text"}" ${f.type === "number" ? 'inputmode="numeric"' : ""} ${f.required ? "required" : ""} maxlength="300" autocomplete="off"><div class="field-error"></div></div>`).join("");
-    const qtyField = pk.pricing_mode === "PER_1000" || pk.max_qty > 1
-      ? `<div class="field"><label for="qty">Jumlah ${pk.pricing_mode === "PER_1000" ? `(min ${pk.min_qty.toLocaleString("id-ID")}, maks ${pk.max_qty.toLocaleString("id-ID")})` : ""}</label>
-         <input class="input" id="qty" name="quantity" type="number" inputmode="numeric" min="${pk.min_qty}" max="${pk.max_qty}" value="${pk.min_qty}" required><div class="field-error"></div></div>` : "";
+    // Paket harga tetap (mis. App Premium): tombol - / + ; maksimal dibatasi stok bila stok dilacak.
+    const stepMax = product.track_stock ? Math.max(pk.min_qty, Math.min(pk.max_qty, pk.stock || 0)) : pk.max_qty;
+    const qtyField = pk.pricing_mode === "PER_1000"
+      ? `<div class="field"><label for="qty">Jumlah (min ${pk.min_qty.toLocaleString("id-ID")}, maks ${pk.max_qty.toLocaleString("id-ID")})</label>
+         <input class="input" id="qty" name="quantity" type="number" inputmode="numeric" min="${pk.min_qty}" max="${pk.max_qty}" value="${pk.min_qty}" required><div class="field-error"></div></div>`
+      : pk.max_qty > 1
+      ? `<div class="field"><label for="qty">Jumlah</label>
+         <div class="qty-stepper" role="group" aria-label="Atur jumlah">
+           <button type="button" class="btn qty-btn" data-qty-step="-1" aria-label="Kurangi jumlah">−</button>
+           <input class="input qty-input" id="qty" name="quantity" type="number" inputmode="numeric" min="${pk.min_qty}" max="${stepMax}" value="${pk.min_qty}" required aria-live="polite">
+           <button type="button" class="btn qty-btn" data-qty-step="1" aria-label="Tambah jumlah">+</button>
+         </div>
+         <div class="hint" id="qty-hint">${rupiah(pk.price)} × <span data-qty-n>${pk.min_qty}</span> · maks ${stepMax}${product.track_stock ? " (sesuai stok)" : ""}</div><div class="field-error"></div></div>` : "";
     panel.innerHTML = `<div class="row-between"><h3 class="h3">Form pemesanan</h3>${product.track_stock ? `<span class="badge plain" data-live-stock>Stok total: ${product.stock_total ?? 0}</span>` : ""}</div>
       <form id="order-form" class="stack" novalidate>
         <fieldset class="pkg-list" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:.5rem">Pilih paket</legend>
@@ -189,7 +199,23 @@ export async function initProductDetail() {
     };
     calc();
     form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
-    $("#qty", form)?.addEventListener("input", calc);
+    const qtyEl = $("#qty", form);
+    const syncStepper = () => {
+      if (!qtyEl || !form.querySelector("[data-qty-step]")) return;
+      const min = Number(qtyEl.min) || 1, max = Number(qtyEl.max) || min;
+      const v = Math.min(max, Math.max(min, Math.round(Number(qtyEl.value) || min)));
+      if (String(v) !== qtyEl.value) qtyEl.value = v;
+      form.querySelector('[data-qty-step="-1"]').disabled = v <= min;
+      form.querySelector('[data-qty-step="1"]').disabled = v >= max;
+      form.querySelectorAll("[data-qty-n]").forEach((n) => (n.textContent = v));
+      calc();
+    };
+    form.querySelectorAll("[data-qty-step]").forEach((b) => b.addEventListener("click", () => {
+      qtyEl.value = (Number(qtyEl.value) || 0) + Number(b.dataset.qtyStep); syncStepper();
+    }));
+    qtyEl?.addEventListener("input", calc);
+    qtyEl?.addEventListener("change", syncStepper);
+    syncStepper();
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!currentSession()) { location.href = "login.html?next=" + encodeURIComponent("product.html?slug=" + slug); return; }
@@ -243,6 +269,13 @@ export async function initProductDetail() {
         product = fresh;
         if (stockOnly && $("#order-form")) {
           const ls = $("[data-live-stock]"); if (ls) ls.textContent = `Stok total: ${fresh.stock_total ?? 0}`;
+          // Batas tombol + mengikuti stok terbaru paket yang dipilih
+          const sp = fresh.packages.find((p) => p.id === selected), q = $("#qty");
+          if (sp && q && fresh.track_stock && $("[data-qty-step]")) {
+            const mx = Math.max(sp.min_qty, Math.min(sp.max_qty, sp.stock || 0)); q.max = mx;
+            const h = $("#qty-hint"); if (h) h.innerHTML = `${rupiah(sp.price)} × <span data-qty-n>${q.value}</span> · maks ${mx} (sesuai stok)`;
+            q.dispatchEvent(new Event("change", { bubbles: true }));
+          }
           fresh.packages.forEach((p) => { const r = $(`input[name="package"][value="${CSS.escape(p.id)}"]`); const sub = r?.closest(".pkg")?.querySelector(".pkg-sub"); if (sub && fresh.track_stock) sub.textContent = [p.duration_label, p.stock <= 0 ? "Stok habis" : `Stok ${p.stock}`].filter(Boolean).join(" · "); if (r) { r.disabled = fresh.track_stock && p.stock <= 0; r.closest(".pkg").classList.toggle("disabled", r.disabled); } });
         } else { renderPanel(); toast("Produk diperbarui", "Status atau paket berubah."); }
         $(".pd-hero .badge")?.replaceWith(document.createRange().createContextualFragment(badge(fresh.status)));

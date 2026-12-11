@@ -75,10 +75,24 @@ def notify(db: Session, user_id: uuid.UUID, title: str, body: str | None = None,
 
 
 # =================================================================== serializer
+APP_PREMIUM_MAX_QTY = 10  # App Premium harga tetap: pembeli boleh beli beberapa akun sekaligus (tombol + / -)
+
+
+def effective_max_qty(p: ProductPackage) -> int:
+    """Batas jumlah per pesanan. Paket App Premium berharga tetap minimal bisa dibeli hingga 10 sekaligus."""
+    try:
+        if p.pricing_mode == "FIXED" and p.product.category.slug == "app-premium":
+            return max(p.max_qty, APP_PREMIUM_MAX_QTY)
+    except AttributeError:
+        pass
+    return p.max_qty
+
+
 def ser_package(p: ProductPackage, admin: bool = False) -> dict:
     d = {
         "id": str(p.id), "name": p.name, "description": p.description, "duration_label": p.duration_label,
-        "pricing_mode": p.pricing_mode, "price": money(p.price), "min_qty": p.min_qty, "max_qty": p.max_qty,
+        "pricing_mode": p.pricing_mode, "price": money(p.price), "min_qty": p.min_qty,
+        "max_qty": p.max_qty if admin else effective_max_qty(p),
         "is_active": p.is_active, "sort_order": p.sort_order,
         "stock": p.stock.quantity if p.stock else 0,
     }
@@ -306,8 +320,9 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
         raise AppError("PRODUCT_COMING_SOON", "Produk ini belum tersedia (Coming Soon)", 409)
     if product.status != "AVAILABLE":
         raise AppError("PRODUCT_UNAVAILABLE", "Produk sedang tidak tersedia", 409)
-    if not (pkg.min_qty <= quantity <= pkg.max_qty):
-        raise AppError("VALIDATION_ERROR", f"Jumlah harus antara {pkg.min_qty} dan {pkg.max_qty}", 422)
+    max_qty = effective_max_qty(pkg)
+    if not (pkg.min_qty <= quantity <= max_qty):
+        raise AppError("VALIDATION_ERROR", f"Jumlah harus antara {pkg.min_qty} dan {max_qty}", 422)
     clean_target = _validate_target(product, target)
     total = compute_total(pkg, quantity)
     if total <= 0:
