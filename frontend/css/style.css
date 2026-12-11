@@ -743,3 +743,17 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .pk-stock { flex-wrap: wrap; }
 .pk-stock [data-acc-btn] { flex: none; }
 @media (max-width: 480px) { .pk-stock [data-acc-btn] { flex: 1 1 100%; justify-content: center; } }
+
+/* Daftar API key (Pengaturan): kartu responsif, tidak meluber di HP */
+.key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; min-width: 0; }
+@media (min-width: 900px) { .key-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); } }
+.key-item { display: grid; gap: .65rem; min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--r); background: var(--card-2, var(--card)); }
+.key-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 0; }
+.key-name { min-width: 0; overflow-wrap: anywhere; }
+.key-prefix { display: block; max-width: 100%; font-size: .82rem; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--r-sm, 10px); background: var(--bg); overflow-wrap: anywhere; word-break: break-all; }
+.key-scopes { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 0; }
+.key-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.key-meta dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.key-meta dd { margin: .15rem 0 0; font-size: .84rem; overflow-wrap: anywhere; }
+.key-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+@media (max-width: 420px) { .key-meta { grid-template-columns: 1fr 1fr; } .key-actions .btn { flex: 1 1 auto; justify-content: center; } }
