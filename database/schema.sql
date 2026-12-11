@@ -606,7 +606,7 @@ FROM product_categories c,
   ('canva-pro','Canva Pro','Desain grafis dengan aset premium','Akses template, elemen, dan fitur premium Canva.','/assets/logos/canva.svg','COMING_SOON',3),
   ('youtube-premium','YouTube Premium','YouTube tanpa iklan & putar latar belakang','Tonton tanpa iklan, putar di latar belakang, dan unduh video.','/assets/logos/youtube.svg','COMING_SOON',4),
   ('spotify-premium','Spotify Premium','Musik tanpa iklan','Dengarkan musik tanpa iklan dengan kualitas tinggi dan mode offline.','/assets/logos/spotify.svg','COMING_SOON',5),
-  ('netflix','Netflix','Streaming film & serial','Akses katalog film dan serial Netflix.','/assets/logos/netflix.svg','COMING_SOON',6),
+  ('netflix','Netflix','Streaming film & serial','Akses katalog film dan serial Netflix.','/assets/logos/netflix.webp','COMING_SOON',6),
   ('vsco','VSCO','Filter & editor foto premium','Akses preset dan alat edit foto VSCO membership.','/assets/logos/vsco.svg','COMING_SOON',7),
   ('remini','Remini','Peningkat kualitas foto AI','Fitur Pro Remini untuk meningkatkan kualitas foto.','/assets/logos/remini.webp','COMING_SOON',8),
   ('picsart','PicsArt','Editor foto & video kreatif','Fitur Gold PicsArt untuk editing kreatif.','/assets/logos/picsart.webp','COMING_SOON',9)
@@ -616,6 +616,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Logo resmi Remini & PicsArt (perbarui database lama yang masih kosong / memakai logo glyph)
 UPDATE products SET logo_url = '/assets/logos/remini.webp' WHERE slug = 'remini' AND (logo_url IS NULL OR logo_url = '');
+UPDATE products SET logo_url = '/assets/logos/netflix.webp' WHERE slug = 'netflix' AND (logo_url IS NULL OR logo_url = '' OR logo_url = '/assets/logos/netflix.svg');
 UPDATE products SET logo_url = '/assets/logos/picsart.webp' WHERE slug = 'picsart' AND (logo_url IS NULL OR logo_url = '' OR logo_url = '/assets/logos/picsart.svg');
 
 -- Game Top Up (semua COMING_SOON)
