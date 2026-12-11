@@ -480,6 +480,8 @@ async function boot() {
   recordNav();
   const gate = await import("./gate.js");
   await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
+  // Pop-up saluran WhatsApp + nomor admin: jalan langsung, tidak menunggu halaman/katalog selesai dimuat.
+  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
   // Render langsung memakai sesi tersimpan, validasi ke server berjalan di latar belakang.
   const cached = peekSession();
   const fresh = loadSession(true);
@@ -500,7 +502,6 @@ async function boot() {
   try { await PAGES[page]?.(); }
   catch (e) { console.error(e); toastError(e); }
   observeReveal();
-  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
   if (s && page !== "admin") startBalancePolling();
   (window.requestIdleCallback || setTimeout)(() => [...NAV, ...BOTTOM].forEach((n) => n.href && prefetch(n.href)));
 }

@@ -119,16 +119,43 @@ function showGate(cfg) {
 }
 
 /* ------------------------------------------------- pop-up saluran WhatsApp */
-const WA_SKIP = "ayaka_wa_hide", WA_SEEN = "ayaka_wa_seen";
+const WA_SKIP = "ayaka_wa_hide_until", WA_SEEN = "ayaka_wa_seen";
+const WA_SKIP_MS = 24 * 60 * 60 * 1000;   // "Jangan tampilkan lagi" berlaku 24 jam
 export const ADMIN_WA = "https://wa.me/6282339430604";
+const DEFAULT_CHANNEL = { enabled: true, url: "https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o",
+  title: "Gabung Saluran WhatsApp AYAKA STORE",
+  message: "Dapatkan info produk baru, promo, dan pengumuman layanan lebih cepat langsung dari WhatsApp." };
+const ADMIN_ONLY = { url: ADMIN_WA, admin_only: true, title: "Butuh bantuan?",
+  message: "Hubungi admin AYAKA STORE lewat WhatsApp untuk pertanyaan produk, kendala pesanan, atau top up saldo." };
+
+/** True bila halaman ini dibuka langsung (link luar, ketik URL, reload) — bukan pindah halaman di dalam situs. */
+function isEntryVisit() {
+  try {
+    const nav = performance.getEntriesByType?.("navigation")?.[0];
+    if (nav?.type === "reload") return true;
+    if (!document.referrer) return true;
+    return new URL(document.referrer).origin !== location.origin;
+  } catch { return true; }
+}
+
+let waStarted = false;
 export async function maybeWhatsappPopup() {
-  const cfg = await publicConfig();
-  const ch = cfg.whatsapp_channel;
+  if (waStarted) return; waStarted = true;
+  try {
+    // Lewati hanya bila pengguna memilih "Jangan tampilkan lagi" dalam 24 jam terakhir.
+    const until = Number(localStorage.getItem(WA_SKIP) || 0);
+    if (until && Date.now() < until) return;
+    localStorage.removeItem("ayaka_wa_hide");   // bersihkan kunci lama (sembunyi permanen)
+    // Tampil setiap kali website dibuka; navigasi antarhalaman di tab yang sama tidak memunculkan ulang.
+    if (sessionStorage.getItem(WA_SEEN) && !isEntryVisit()) return;
+  } catch {}
+  // Konfigurasi dengan batas waktu agar pop-up tetap muncul walau API lambat/gagal.
+  const cfg = await Promise.race([publicConfig().catch(() => ({})), new Promise((r) => setTimeout(() => r({}), 2500))]);
+  const ch = cfg && "whatsapp_channel" in cfg ? cfg.whatsapp_channel : DEFAULT_CHANNEL;
   // Bila saluran nonaktif, pop-up tetap tampil berisi kontak WhatsApp admin.
-  const wa = ch?.enabled && ch.url ? ch : { url: ADMIN_WA, admin_only: true, title: "Butuh bantuan?",
-    message: "Hubungi admin AYAKA STORE lewat WhatsApp untuk pertanyaan produk, kendala pesanan, atau top up saldo." };
-  try { if (localStorage.getItem(WA_SKIP) === wa.url || sessionStorage.getItem(WA_SEEN)) return; } catch {}
-  setTimeout(() => openWhatsapp(wa), 600);
+  const wa = ch?.enabled !== false && ch?.url ? { ...DEFAULT_CHANNEL, ...ch } : ADMIN_ONLY;
+  const show = () => { if (!document.querySelector(".hv-gate")) openWhatsapp(wa); else setTimeout(show, 500); };
+  setTimeout(show, 700);
 }
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -152,7 +179,7 @@ function openWhatsapp(wa) {
         <span class="wa-admin-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="${WA_PATH}"/></svg></span>
         <span><strong>Chat Admin</strong><small>+62 823-3943-0604 · bantuan & pesanan</small></span>
         <svg class="arr" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>`}
-      <label class="wa-skip"><input type="checkbox" data-wa-skip> Jangan tampilkan lagi</label>
+      <label class="wa-skip"><input type="checkbox" data-wa-skip> Jangan tampilkan lagi hari ini</label>
     </div>`;
   document.body.appendChild(el);
   try { sessionStorage.setItem(WA_SEEN, "1"); } catch {}
@@ -162,7 +189,7 @@ function openWhatsapp(wa) {
   const close = () => {
     try {
       sessionStorage.setItem(WA_SEEN, "1");
-      if (el.querySelector("[data-wa-skip]").checked) localStorage.setItem(WA_SKIP, wa.url);
+      if (el.querySelector("[data-wa-skip]").checked) localStorage.setItem(WA_SKIP, String(Date.now() + WA_SKIP_MS));
     } catch {}
     el.classList.remove("open"); el.classList.add("closing");
     document.removeEventListener("keydown", onKey);
