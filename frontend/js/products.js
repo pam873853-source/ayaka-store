@@ -186,7 +186,7 @@ export async function initProductDetail() {
         ${pk.description ? `<p class="hint">${esc(pk.description)}</p>` : ""}
         ${qtyField}${fields}
         <div class="field"><label for="note">Catatan (opsional)</label><input class="input" id="note" name="note" maxlength="500" autocomplete="off"></div>
-        <div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>
+        ${qtyField && pk.pricing_mode !== "PER_1000" ? "" : `<div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>`}
         ${s ? `<p class="hint">Saldo Anda: <strong data-balance>${rupiah(s.user.balance)}</strong></p>` : ""}
         <button class="btn btn-primary btn-lg btn-block" type="submit" ${product.track_stock && pk.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${s ? "Beli Sekarang" : "Login untuk membeli"}</button>
         <p class="hint">Saldo hanya dipotong setelah stok dan saldo tervalidasi server. Status awal pesanan PENDING hingga dikonfirmasi admin/provider.</p>
@@ -195,7 +195,11 @@ export async function initProductDetail() {
     const calc = () => {
       const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
       const t = p.pricing_mode === "PER_1000" ? Math.ceil((p.price * q) / 1000) : p.price * q;
-      $("#total").textContent = Number.isFinite(t) ? rupiah(t) : "—"; return { p, q, t };
+      const txt = Number.isFinite(t) ? rupiah(t) : "—";
+      const tot = $("#total"); if (tot) tot.textContent = txt;
+      // Tanpa baris Total: harga di kartu paket terpilih langsung mengikuti jumlah
+      else { const pr = $(`input[name="package"][value="${CSS.escape(p.id)}"]`, form)?.closest(".pkg")?.querySelector(".pkg-price"); if (pr) pr.textContent = txt; }
+      return { p, q, t };
     };
     calc();
     form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
