@@ -81,7 +81,8 @@ export function initials(name) { return esc(String(name || "?").split(/\s+/).fil
 const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"], [/cap\s*cut/i, "/assets/logos/capcut.png"],
   [/mobile\s*legends?|\bmlbb\b|^ml\b/i, "/assets/logos/mobile-legends.webp"], [/free\s*fire|\bff\b/i, "/assets/logos/free-fire.webp"],
   [/genshin/i, "/assets/logos/genshin-impact.webp"], [/honor\s*of\s*kings|\bhok\b/i, "/assets/logos/honor-of-kings.webp"],
-  [/call\s*of\s*duty|\bcodm\b/i, "/assets/logos/codm.webp"]];
+  [/call\s*of\s*duty|\bcodm\b/i, "/assets/logos/codm.webp"],
+  [/remini/i, "/assets/logos/remini.webp"], [/pics\s*art/i, "/assets/logos/picsart.webp"]];
 export const GAME_LOGOS = [
   { slug: "mobile-legends", name: "Mobile Legends", tag: "Diamond", logo_url: "/assets/logos/mobile-legends.webp" },
   { slug: "free-fire", name: "Free Fire", tag: "Diamond", logo_url: "/assets/logos/free-fire.webp" },
@@ -216,7 +217,7 @@ const L = (slug) => `/assets/logos/${slug}.svg`;
 export const SHOWCASE_FALLBACK = [
   { name: "Alight Motion Pro", logo_url: "/assets/logos/alight-motion.png" }, { name: "Netflix", logo_url: L("netflix") }, { name: "Spotify Premium", logo_url: L("spotify") },
   { name: "YouTube Premium", logo_url: L("youtube") }, { name: "Canva Pro", logo_url: L("canva") }, { name: "CapCut Pro", logo_url: "/assets/logos/capcut.png" },
-  { name: "PicsArt", logo_url: L("picsart") }, { name: "VSCO", logo_url: L("vsco") }, { name: "Remini" },
+  { name: "PicsArt", logo_url: "/assets/logos/picsart.webp" }, { name: "VSCO", logo_url: L("vsco") }, { name: "Remini", logo_url: "/assets/logos/remini.webp" },
   { name: "Mobile Legends" }, { name: "Free Fire" }, { name: "PUBG Mobile", logo_url: L("pubg") },
   { name: "Genshin Impact" }, { name: "Roblox", logo_url: L("roblox") }, { name: "Call of Duty Mobile" }, { name: "Honor of Kings" }];
 
