@@ -624,11 +624,13 @@ def settings_get(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_p
 def settings_whatsapp(body: WhatsappSettingsIn, request: Request, db: Session = Depends(get_db),
                       cu: CurrentUser = Depends(admin_perm("settings.manage"))):
     from routes.public import whatsapp_setting
-    cur = whatsapp_setting(db)
+    cur = whatsapp_setting(db, fresh=True)
     cur.update(body.model_dump(exclude_none=True))
     put_setting(db, "whatsapp_channel", cur, cu.id)
     audit(db, cu.id, "settings.whatsapp", "system", "whatsapp_channel", cur, client_ip(request))
     db.commit()
+    import routes.public as _pub
+    _pub._WA_CACHE.update(at=0.0, val=None)  # perubahan admin langsung berlaku
     return ok(cur)
 
 

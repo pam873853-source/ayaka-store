@@ -5,7 +5,6 @@ from collections.abc import Iterator
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import NullPool
 
 from config import get_settings
 
@@ -13,8 +12,12 @@ settings = get_settings()
 
 _engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
 if settings.is_serverless:
-    # Fungsi serverless berumur pendek: gunakan pooled connection string Neon (-pooler) + NullPool.
-    _engine_kwargs["poolclass"] = NullPool
+    # Instance serverless yang "hangat" dipakai ulang oleh Vercel: simpan 1 koneksi ke pooler Neon (-pooler)
+    # agar request berikutnya tidak perlu handshake TCP+TLS+auth lagi (penyebab utama API lambat).
+    # pool_pre_ping menangani koneksi yang terputus saat instance dibekukan.
+    _engine_kwargs.update(pool_size=1, max_overflow=4, pool_recycle=120, pool_timeout=10,
+                          # pooler Neon (PgBouncer mode transaksi): matikan prepared statement otomatis psycopg
+                          connect_args={"prepare_threshold": None})
 else:
     _engine_kwargs.update(pool_size=5, max_overflow=5, pool_recycle=300)
 

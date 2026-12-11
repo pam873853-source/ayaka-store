@@ -478,13 +478,17 @@ async function boot() {
   const shell = document.body.dataset.shell;
   const needAuth = document.body.dataset.auth === "required";
   recordNav();
+  observeReveal();                                // konten statis (hero dll.) langsung tampil, tanpa menunggu API
   const gate = await import("./gate.js");
   await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
   // Pop-up saluran WhatsApp + nomor admin: jalan langsung, tidak menunggu halaman/katalog selesai dimuat.
   if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
   // Render langsung memakai sesi tersimpan, validasi ke server berjalan di latar belakang.
-  const cached = peekSession();
+  let cached = peekSession();
   const fresh = loadSession(true);
+  // Landing tidak perlu menunggu cek login (2 request ke server): render sebagai tamu, lalu perbarui tombol.
+  const fastLanding = page === "landing" && cached === undefined;
+  if (fastLanding) cached = null;
   const useCache = cached !== undefined && !(needAuth && !cached);
   let s = useCache ? cached : await fresh;
   if (s?.settings?.theme) applyTheme(s.settings.theme);
@@ -494,6 +498,13 @@ async function boot() {
   }
   if (useCache) fresh.then((ns) => {
     if (needAuth && !ns) return toLogin();
+    if (fastLanding) {
+      $$("[data-auth-guest]").forEach((el) => el.classList.toggle("hidden", !!ns));
+      $$("[data-auth-user]").forEach((el) => el.classList.toggle("hidden", !ns));
+      if (ns?.settings?.theme) applyTheme(ns.settings.theme);
+      if (ns && page !== "admin") startBalancePolling();
+      return;
+    }
     if (!!ns !== !!cached || (ns && cached && ns.user.id !== cached.user.id)) return location.reload();
     if (ns) refreshBalance(ns.user.balance);
   });

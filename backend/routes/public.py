@@ -30,8 +30,18 @@ DEFAULT_WA = {"enabled": True, "url": "https://whatsapp.com/channel/0029VbEbK4dH
 GH_STATE_COOKIE = "ayaka_gh_state"
 
 
-def whatsapp_setting(db: Session) -> dict:
-    return {**DEFAULT_WA, **get_setting(db, "whatsapp_channel", {})}
+_WA_CACHE: dict = {"at": 0.0, "val": None}
+_WA_TTL = 30.0  # detik
+
+
+def whatsapp_setting(db: Session, fresh: bool = False) -> dict:
+    import time
+    now = time.monotonic()
+    if not fresh and _WA_CACHE["val"] is not None and now - _WA_CACHE["at"] < _WA_TTL:
+        return dict(_WA_CACHE["val"])
+    val = {**DEFAULT_WA, **get_setting(db, "whatsapp_channel", {})}
+    _WA_CACHE.update(at=now, val=val)
+    return dict(val)
 
 
 @router.get("/public/config")

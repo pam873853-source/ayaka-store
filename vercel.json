@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "regions": [
+    "sin1"
+  ],
   "installCommand": "",
   "buildCommand": "mkdir -p frontend/sdk && cp sdk/ayaka.php frontend/sdk/ayaka.php",
   "outputDirectory": "frontend",

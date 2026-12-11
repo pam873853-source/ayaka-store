@@ -7,20 +7,34 @@ export const githubIcon = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" hei
 
 let cfgPromise = null;
 const CFG_KEY = "ayaka_cfg";
+const CFG_TTL = 6 * 60 * 60 * 1000;   // cache lintas tab 6 jam (cookie verifikasi berlaku 12 jam)
+function saveCfg(d) {
+  try { sessionStorage.setItem(CFG_KEY, JSON.stringify(d)); localStorage.setItem(CFG_KEY, JSON.stringify({ at: Date.now(), d })); } catch {}
+}
+function readCfg() {
+  try {
+    const ss = JSON.parse(sessionStorage.getItem(CFG_KEY) || "null"); if (ss) return ss;
+    const ls = JSON.parse(localStorage.getItem(CFG_KEY) || "null");
+    if (ls && Date.now() - ls.at < CFG_TTL) return ls.d;
+  } catch {}
+  return null;
+}
 function fetchConfig() {
   return fetch(API_BASE + "/api/public/config", { credentials: "include", headers: { Accept: "application/json" } })
-    .then((r) => r.json()).then((j) => { const d = j.success ? j.data : {}; try { sessionStorage.setItem(CFG_KEY, JSON.stringify(d)); } catch {} return d; })
+    .then((r) => r.json()).then((j) => { const d = j.success ? j.data : {}; if (j.success) saveCfg(d); return d; })
     .catch(() => ({}));
 }
-/** Konfigurasi publik. Memakai cache sesi tab (instan) lalu diperbarui di latar belakang. */
+/** Konfigurasi publik. Memakai cache (instan, termasuk tab baru) lalu diperbarui di latar belakang. */
 export function publicConfig(force = false) {
   if (!cfgPromise || force) {
-    let cached = null;
-    if (!force) { try { cached = JSON.parse(sessionStorage.getItem(CFG_KEY) || "null"); } catch {} }
+    const cached = force ? null : readCfg();
     const fresh = fetchConfig();
     cfgPromise = cached ? Promise.resolve(cached) : fresh;
   }
   return cfgPromise;
+}
+function markVerified() {
+  const c = readCfg(); if (c) { c.human_verified = true; saveCfg(c); cfgPromise = Promise.resolve(c); }
 }
 
 let tsScript = null;
@@ -67,6 +81,8 @@ let gatePromise = null;
 export function ensureHuman(force = false) {
   if (gatePromise && !force) return gatePromise;
   gatePromise = (async () => {
+    const c0 = force ? null : readCfg();
+    if (!c0 || (c0.turnstile?.enabled && !c0.human_verified)) loadTurnstile().catch(() => {});  // muat paralel
     const cfg = await publicConfig(force);
     if (!cfg.turnstile?.enabled || (cfg.human_verified && !force)) return true;
     return showGate(cfg);
@@ -94,6 +110,7 @@ function showGate(cfg) {
     const done = () => {
       status.textContent = "Verifikasi berhasil. Membuka website...";
       el.classList.add("closing"); el.classList.remove("open");
+      markVerified();
       setTimeout(() => { el.remove(); document.documentElement.classList.remove("gate-lock"); resolve(true); }, 420);
     };
     loadTurnstile().then((ts) => {

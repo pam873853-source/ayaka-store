@@ -35,13 +35,11 @@ export async function initLanding() {
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
   Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
   fillMarquee($("#marquee-b"), SOCIAL_LOGOS); fillMarquee($("#marquee-a"), []);   // logo sosmed selalu tampil, tidak bergantung pada API
-  try {
-    const { data } = await get("/api/catalog");
+  const CAT_KEY = "ayaka_catalog_v1";
+  const paint = (data) => {
     const all = data.flatMap((c) => c.products);
-    // Showcase berjalan: logo aplikasi premium & game dari katalog
     // Baris atas (berjalan ke kiri): app premium + game; baris bawah (ke kanan): sosial media
-    const showA = all.filter((p) => ["app-premium", "game-topup"].includes(p.category.slug));
-    fillMarquee($("#marquee-a"), showA);
+    fillMarquee($("#marquee-a"), all.filter((p) => ["app-premium", "game-topup"].includes(p.category.slug)));
     for (const c of data) {
       const el = targets[c.slug]; if (!el) continue;
       el.innerHTML = c.products.length ? c.products.map(productCard).join("") : emptyState("Belum ada produk");
@@ -49,11 +47,22 @@ export async function initLanding() {
       const cnt = $(`[data-count="${c.slug}"]`); if (cnt) cnt.textContent = `${c.products.filter((p) => p.status === "AVAILABLE").length} tersedia · ${c.products.length} layanan`;
     }
     observeReveal();
+  };
+  // Tampilkan katalog terakhir dari cache seketika, lalu perbarui dari server.
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(CAT_KEY) || "null"); } catch {}
+  if (Array.isArray(cached) && cached.length) { try { paint(cached); } catch { cached = null; } }
+  try {
+    const { data } = await get("/api/catalog");
+    const json = JSON.stringify(data);
+    if (json !== JSON.stringify(cached)) paint(data);
+    try { localStorage.setItem(CAT_KEY, json); } catch {}
     get("/api/smm/status").then(({ data: st }) => {
       $$('[data-count="smm-panel"]').forEach((el) => (el.textContent = st.configured && st.total_services
         ? `${st.total_services.toLocaleString("id-ID")} layanan IndoSMM` : "Belum aktif"));
     }).catch(() => {});
   } catch (e) {
+    if (Array.isArray(cached) && cached.length) return observeReveal();   // tetap pakai cache bila server gagal
     fillMarquee($("#marquee-a"), []);
     Object.values(targets).forEach((t) => t && (t.innerHTML = emptyState("Katalog gagal dimuat", e.message, "alert")));
   }
