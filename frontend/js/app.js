@@ -508,11 +508,19 @@ async function openNotificationOrder(id) {
   try { o = (await get(`/api/me/orders/${encodeURIComponent(id)}`)).data; }
   catch (e) { toastError(e); return; }
   const it = o.items?.[0] || {};
+  const orderInfo = [
+    ...Object.entries(o.target || {}).map(([k, v]) => {
+      const label = /^email$/i.test(k) ? "Email tujuan" : k.replace(/_/g, " ");
+      return `<div class="stack-sm" style="gap:.1rem"><span class="label">${esc(label)}</span><span style="overflow-wrap:anywhere;line-height:1.45">${esc(v)}</span></div>`;
+    }),
+    ...(o.note ? [`<div class="stack-sm" style="gap:.1rem"><span class="label">Catatan pesanan</span><span style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45">${esc(o.note)}</span></div>`] : [])
+  ].join("");
   const m = modal({
     title: o.delivery_note ? `Akun pesanan ${o.order_number}` : `Pesanan ${o.order_number}`,
     body: `<div class="stack">
       <div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product?.name || "")}</strong><span>${badge(o.status)}</span></div></div>
       <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
+      ${orderInfo ? `<div class="stack-sm" style="gap:.55rem">${orderInfo}</div>` : ""}
       ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button></div>`
         : `<div class="notice">${icon("info")}<span>Detail akun belum tersedia. Status pesanan masih ${esc(o.status)}.</span></div>`}
       ${o.payment_method === "QRIS" && o.payment_status === "PAID" && !o.delivery_note && o.status === "PROCESSING" ? `<div class="notice">${icon("clock")}<span>Pembayaran sudah diterima. Akun sedang disiapkan admin.</span></div>` : ""}
