@@ -58,6 +58,8 @@ export async function initLogin() {
           <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" required maxlength="254" autocomplete="email"><div class="field-error"></div></div>` : `
           <div class="field"><label for="login">Username atau email</label><input class="input" id="login" name="login" required maxlength="254" autocomplete="username" autofocus><div class="field-error"></div></div>`}
           <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" required minlength="${mode === "register" ? 8 : 1}" maxlength="128" autocomplete="${mode === "register" ? "new-password" : "current-password"}">${mode === "register" ? '<div class="hint">Minimal 8 karakter, kombinasi huruf dan angka.</div>' : ""}<div class="field-error"></div></div>
+          ${mode === "login" ? `<label class="check-line" for="terms"><input type="checkbox" id="terms" name="terms" value="1"><span>Saya setuju dengan <b>Syarat &amp; Ketentuan</b> serta <b>Kebijakan Privasi</b> AYAKA STORE.</span></label>
+          <div class="field-error" data-terms-error></div>` : ""}
           <div data-ts hidden></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit">${mode === "login" ? "Masuk" : "Daftar"}</button>
         </form>
@@ -79,10 +81,32 @@ export async function initLogin() {
       if (ts.enabled && !ts.token()) { toast("Verifikasi diperlukan", "Selesaikan verifikasi Cloudflare terlebih dahulu.", "error"); return false; }
       return ts;
     };
+    // Checkbox persetujuan wajib: tanpa dicentang, login (password & GitHub) digagalkan.
+    const termsBox = form.querySelector("#terms");
+    const termsError = form.querySelector("[data-terms-error]");
+    const requireTerms = () => {
+      if (mode !== "login") return true;
+      if (termsBox?.checked) {
+        termsBox.closest(".check-line")?.classList.remove("invalid");
+        if (termsError) termsError.textContent = "";
+        return true;
+      }
+      termsBox?.closest(".check-line")?.classList.add("invalid");
+      if (termsError) termsError.textContent = "Centang persetujuan ini dulu supaya bisa masuk.";
+      toast("Persetujuan diperlukan", "Centang kotak Syarat & Ketentuan sebelum masuk.", "error");
+      termsBox?.focus();
+      return false;
+    };
+    termsBox?.addEventListener("change", () => {
+      if (!termsBox.checked) return;
+      termsBox.closest(".check-line")?.classList.remove("invalid");
+      if (termsError) termsError.textContent = "";
+    });
     publicConfig().then((cfg) => {
       if (!cfg.github_login) return;
       $("[data-gh-wrap]").hidden = false;
       $("[data-gh]").addEventListener("click", async () => {
+        if (!requireTerms()) return;
         const ts = await needToken(); if (!ts) return;
         const q = new URLSearchParams({ next });
         if (ts.enabled) q.set("ts", ts.token());
@@ -92,10 +116,12 @@ export async function initLogin() {
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); showFieldErrors(form, null);
       if (!form.reportValidity()) return;
+      if (!requireTerms()) return;
       const ts = await needToken(); if (!ts) return;
       const btn = form.querySelector("button[type=submit]"); setLoading(btn, true);
       const fd = Object.fromEntries(new FormData(form));
       delete fd["cf-turnstile-response"];
+      delete fd.terms;
       const token = ts.enabled ? ts.token() : null;
       try {
         const s = mode === "login" ? await login(fd.login.trim(), fd.password, token) : await register({ ...fd, username: fd.username.trim(), email: fd.email.trim(), turnstile_token: token });

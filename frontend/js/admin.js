@@ -3,7 +3,7 @@ import { get, patch, post, del, upload } from "./api.js";
 import { POLL_STATS_MS } from "./config.js";
 import { changePassword, currentSession, isAdmin, login, logout } from "./auth.js";
 import { goBack, $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, dt, emptyState, esc, icon, loadChartJs, logo,
-         modal, num, observeReveal, rupiah, setLoading, showFieldErrors, themeSwitcher, toast, toastError } from "./app.js";
+         modal, num, observeReveal, rupiah, setLoading, showFieldErrors, smoothScrollNavs, themeSwitcher, toast, toastError } from "./app.js";
 
 const MENU = [
   ["dashboard", "Admin Dashboard", "dashboard"], ["products", "Manage Products", "package"], ["app-premium", "App Premium", "app"],
@@ -92,6 +92,7 @@ function renderShell() {
   matchMedia("(min-width: 900px)").addEventListener?.("change", (e) => { if (e.matches) setDrawer(false); });
   $("[data-collapse]").addEventListener("click", () => { shellEl.classList.toggle("collapsed"); localStorage.setItem("ayaka_asb", shellEl.classList.contains("collapsed") ? "1" : "0"); });
   $("[data-logout]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari panel admin?", "Logout")) logout("admin.html"); });
+  smoothScrollNavs();
   $("[data-mt-quick]").addEventListener("change", async (e) => {
     const sw = e.currentTarget, on = sw.checked;
     sw.checked = !on;                                   // tampilkan status asli sampai server mengonfirmasi

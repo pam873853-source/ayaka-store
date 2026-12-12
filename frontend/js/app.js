@@ -432,7 +432,22 @@ function renderShell(active, title) {
     $$(".bn-item").forEach((x) => x.classList.toggle("active", x === a));
   }));
   $("[data-back]")?.addEventListener("click", goBack);
+  smoothScrollNavs();
   if (s) setupNotifications();
+}
+
+/** Haluskan scroll daftar menu sidebar: matikan transisi hover selama digeser. */
+export function smoothScrollNavs(root = document) {
+  $$(".sb-nav", root).forEach((nav) => {
+    if (nav.dataset.sbSmooth === "1") return;
+    nav.dataset.sbSmooth = "1";
+    let timer;
+    nav.addEventListener("scroll", () => {
+      nav.classList.add("sb-scrolling");
+      clearTimeout(timer);
+      timer = setTimeout(() => nav.classList.remove("sb-scrolling"), 160);
+    }, { passive: true });
+  });
 }
 
 async function setupNotifications() {
