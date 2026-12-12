@@ -125,7 +125,7 @@ p { margin: 0; }
 .card-hover { transition: transform var(--t) var(--ease), border-color var(--t) var(--ease), background var(--t); }
 .card-hover:hover { transform: translateY(-3px); border-color: var(--border-strong); }
 .card-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.stack { display: grid; gap: 1rem; } .stack-sm { display: grid; gap: .5rem; } .stack-lg { display: grid; gap: 2rem; }
+.stack { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); } .stack-sm { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); } .stack-lg { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
 .row { display: flex; align-items: center; gap: .75rem; } .row-between { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .wrap { flex-wrap: wrap; }
 .grid { display: grid; gap: 1rem; }
