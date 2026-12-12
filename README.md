@@ -159,14 +159,21 @@ Karena frontend dan API berada di domain yang sama, cookie `HttpOnly; Secure; Sa
 - Role & permission (admin, user) dicek di backend untuk setiap endpoint.
 - Audit log untuk setiap aksi admin.
 
-## Transaksi & saldo
+## Transaksi & pembayaran QRIS
 
-1. Pengguna memilih paket → backend memvalidasi status produk, maintenance, stok, dan saldo **dalam satu transaksi database dengan row lock**.
-2. Pesanan dibuat berstatus `PENDING`; saldo ditahan melalui `balance_ledger`. Tidak ada klaim `SUCCESS` otomatis.
-3. Admin (atau provider SMM via adapter) mengubah status ke `PROCESSING` → `SUCCESS` / `FAILED` / `CANCELLED`.
-4. `FAILED` / `CANCELLED` → saldo dikembalikan otomatis & stok dipulihkan (tercatat di `stock_movements`).
+1. Checkout halaman produk memakai **QRIS**: pengguna mengisi target (mis. email tujuan) + catatan, lalu menekan **Beli Sekarang**.
+2. Pesanan dibuat `PENDING` dengan `payment_status = UNPAID`; stok paket ditahan, tetapi saldo tidak dipotong. QR dinamis bernominal total langsung muncul di modal pembayaran.
+3. Admin membuka pesanan di Admin → Transactions → **QRIS sudah dibayar** setelah nominal masuk ke aplikasi merchant. Bila akun stok tersedia, akun langsung diambil, `delivery_note` diisi, status menjadi `SUCCESS`, dan detail akun muncul di Riwayat Transaksi. Bila stok akun belum ada, status menjadi `PROCESSING` untuk diproses manual.
+4. `FAILED` / `CANCELLED` memulihkan stok. Saldo hanya dikembalikan untuk pesanan yang memang dibayar dari saldo (mis. pesanan API); pembayaran QRIS yang perlu dibatalkan dikembalikan manual oleh admin.
+5. Pesanan API (`/api/v1/order`) tetap memakai saldo seperti sebelumnya.
 
-Status yang tersedia: `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED`.
+Status pesanan: `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED`. Status pembayaran: `UNPAID`, `PAID`.
+
+### QRIS dinamis
+
+Payload QRIS statis merchant ada di `backend/qris.py` (bisa diganti lewat environment variable `QRIS_STATIC_PAYLOAD`). Saat checkout, tag `01` diubah ke `12` (dynamic), nominal dimasukkan ke tag `54`, lalu CRC16 tag `63` dihitung ulang. QR dirender server-side sebagai SVG data URL, tanpa CDN/library JS.
+
+Verifikasi pembayaran dilakukan admin karena QRIS statis tidak mengirim notifikasi transaksi ke server. Untuk otomatisasi penuh, sambungkan payment gateway yang punya webhook.
 
 ## Top Up Saldo
 

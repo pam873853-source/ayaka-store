@@ -19,6 +19,7 @@ from middleware import AppError
 from models import (AdminLog, MediaFile, Notification, Order, OrderItem, Product, ProductCategory, ProductPackage,
                     ProductStock, Provider, ProviderOrder, ProviderService, StockAccount, StockMovement, SystemSetting, Transaction,
                     TransactionLog, User)
+from qris import QrisError, dynamic_payload
 from security import clean_text
 
 TERMINAL = {"SUCCESS", "FAILED", "CANCELLED"}
@@ -135,6 +136,7 @@ def is_purchasable(p: Product) -> bool:
 def ser_order(o: Order, admin: bool = False) -> dict:
     d = {
         "id": str(o.id), "order_number": o.order_number, "status": o.status, "total_amount": money(o.total_amount),
+        "payment_method": o.payment_method, "payment_status": o.payment_status, "paid_at": o.paid_at,
         "source": o.source, "product": {"id": str(o.product_id), "name": o.product.name, "slug": o.product.slug,
                                          "logo_url": o.product.logo_url, "category": o.product.category.slug},
         "items": [{"package_id": str(i.package_id) if i.package_id else None, "package_name": i.package_name,
@@ -225,6 +227,24 @@ CREATE INDEX IF NOT EXISTS ix_stock_accounts_pkg ON stock_accounts (package_id, 
 CREATE INDEX IF NOT EXISTS ix_stock_accounts_order ON stock_accounts (order_id);"""
 _accounts_ready = False
 
+ORDER_PAYMENT_DDL = """ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method varchar(10) NOT NULL DEFAULT 'BALANCE';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status varchar(12) NOT NULL DEFAULT 'PAID';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+CREATE INDEX IF NOT EXISTS ix_orders_payment ON orders (payment_status, created_at DESC);"""
+_order_payment_ready = False
+
+
+def ensure_order_payment_columns() -> None:
+    """Menambah kolom pembayaran pada orders untuk database lama (idempoten)."""
+    global _order_payment_ready
+    if _order_payment_ready:
+        return
+    from database import engine
+    with engine.begin() as conn:
+        for stmt in [x.strip() for x in ORDER_PAYMENT_DDL.split(";") if x.strip()]:
+            conn.execute(text(stmt))
+    _order_payment_ready = True
+
 
 def ensure_stock_accounts_table() -> None:
     """Membuat tabel stock_accounts bila belum ada (agar tidak perlu menjalankan ulang schema.sql manual)."""
@@ -298,7 +318,7 @@ def _validate_target(product: Product, target: dict[str, str]) -> dict[str, str]
 
 def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantity: int, target: dict[str, str],
                  note: str | None, source: str = "WEB", api_key_id: uuid.UUID | None = None,
-                 idempotency_key: str | None = None) -> Order:
+                 idempotency_key: str | None = None, payment_method: str = "BALANCE") -> Order:
     """Membuat pesanan secara atomik.
 
     Urutan: validasi maintenance → produk/paket/kuantitas/target → kunci baris user (FOR UPDATE) → cek saldo
@@ -327,6 +347,12 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
     total = compute_total(pkg, quantity)
     if total <= 0:
         raise AppError("PRICE_NOT_CONFIGURED", "Harga paket belum dikonfigurasi admin", 409)
+    pay_qris = payment_method == "QRIS"
+    if pay_qris:
+        try:
+            dynamic_payload(total)   # validasi payload QRIS sebelum pesanan dibuat
+        except QrisError as exc:
+            raise AppError("QRIS_UNAVAILABLE", f"QRIS belum bisa dipakai: {exc}", 503) from exc
 
     provider = None
     if product.fulfillment == "PROVIDER":
@@ -347,12 +373,14 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
         user = lock_user(db, user_id)
         if not user.is_active:
             raise AppError("ACCOUNT_DISABLED", "Akun dinonaktifkan", 403)
-        if Decimal(user.balance) < total:
+        if not pay_qris and Decimal(user.balance) < total:
             raise AppError("INSUFFICIENT_BALANCE",
                            f"Saldo tidak mencukupi. Dibutuhkan {rupiah(total)}, saldo Anda {rupiah(user.balance)}", 402)
 
         order = Order(order_number=_order_number(), user_id=user.id, product_id=product.id, status="PENDING",
-                      total_amount=total, source=source, api_key_id=api_key_id, idempotency_key=idempotency_key,
+                      total_amount=total, payment_method="QRIS" if pay_qris else "BALANCE",
+                      payment_status="UNPAID" if pay_qris else "PAID",
+                      source=source, api_key_id=api_key_id, idempotency_key=idempotency_key,
                       target_data=clean_target, customer_note=clean_text(note, 500))
         db.add(order)
         db.flush()
@@ -362,10 +390,12 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
 
         db.add(OrderItem(order_id=order.id, package_id=pkg.id, package_name=pkg.name, pricing_mode=pkg.pricing_mode,
                          unit_price=pkg.price, quantity=quantity, subtotal=total))
-        _ledger(db, user, -total, "PURCHASE", order.id, f"Pembelian {product.name} — {pkg.name}")
+        if not pay_qris:
+            _ledger(db, user, -total, "PURCHASE", order.id, f"Pembelian {product.name} — {pkg.name}")
         db.add(TransactionLog(order_id=order.id, from_status=None, to_status="PENDING", actor_id=user.id,
-                              actor_type="API" if source == "API" else "USER", message="Pesanan dibuat, saldo ditahan"))
-        accs = take_stock_accounts(db, pkg, quantity, order) if auto_accounts else []
+                              actor_type="API" if source == "API" else "USER",
+                              message="Pesanan dibuat, menunggu pembayaran QRIS" if pay_qris else "Pesanan dibuat, saldo ditahan"))
+        accs = take_stock_accounts(db, pkg, quantity, order) if auto_accounts and not pay_qris else []
         if accs:
             # Akun premium tersedia di stok → langsung dikirim, pesanan SUCCESS tanpa menunggu admin
             order.status, order.completed_at = "SUCCESS", now()
@@ -375,28 +405,31 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
             notify(db, user.id, f"Pesanan {order.order_number} berhasil",
                    f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.", f"/transactions.html?order={order.id}")
         else:
-            notify(db, user.id, f"Pesanan {order.order_number} dibuat",
-                   f"{product.name} — {pkg.name}. Status: PENDING (menunggu diproses).", f"/transactions.html?order={order.id}")
+            body = (f"{product.name} — {pkg.name}. Selesaikan pembayaran QRIS untuk memproses pesanan."
+                    if pay_qris else f"{product.name} — {pkg.name}. Status: PENDING (menunggu diproses).")
+            notify(db, user.id, f"Pesanan {order.order_number} dibuat", body, f"/transactions.html?order={order.id}")
         db.commit()
     except Exception:
         db.rollback()
         raise
 
-    if provider is not None:
+    if provider is not None and not pay_qris:
         submit_to_provider(db, order.id)
     db.refresh(order)
     return order
 
 
 def _refund(db: Session, order: Order, ratio: Decimal, reason: str, actor: uuid.UUID | None) -> None:
-    already = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0))
-                        .where(Transaction.order_id == order.id, Transaction.type == "REFUND"))
-    max_refund = Decimal(order.total_amount) - Decimal(already or 0)
-    amount = min((Decimal(order.total_amount) * ratio).quantize(Decimal("0.01")), max_refund)
-    if amount <= 0:
-        return
-    user = lock_user(db, order.user_id)
-    _ledger(db, user, amount, "REFUND", order.id, f"Refund {order.order_number}: {reason}", actor)
+    charged = db.scalar(select(func.count()).select_from(Transaction)
+                        .where(Transaction.order_id == order.id, Transaction.type == "PURCHASE"))
+    if charged:
+        already = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0))
+                            .where(Transaction.order_id == order.id, Transaction.type == "REFUND"))
+        max_refund = Decimal(order.total_amount) - Decimal(already or 0)
+        amount = min((Decimal(order.total_amount) * ratio).quantize(Decimal("0.01")), max_refund)
+        if amount > 0:
+            user = lock_user(db, order.user_id)
+            _ledger(db, user, amount, "REFUND", order.id, f"Refund {order.order_number}: {reason}", actor)
     # Kembalikan stok bila refund penuh
     if ratio >= 1 and order.product.track_stock:
         for it in order.items:
@@ -429,11 +462,53 @@ def set_order_status(db: Session, order: Order, new_status: str, actor_id: uuid.
     order.processed_by = actor_id if actor_type == "ADMIN" else order.processed_by
     db.add(TransactionLog(order_id=order.id, from_status=old, to_status=new_status, actor_id=actor_id,
                           actor_type=actor_type, message=reason or delivery_note and "Catatan pengiriman diperbarui"))
-    labels = {"PROCESSING": "sedang diproses", "SUCCESS": "berhasil", "FAILED": "gagal (saldo dikembalikan)",
-              "CANCELLED": "dibatalkan (saldo dikembalikan)"}
+    labels = {"PROCESSING": "sedang diproses", "SUCCESS": "berhasil", "FAILED": "gagal",
+              "CANCELLED": "dibatalkan"}
     notify(db, order.user_id, f"Pesanan {order.order_number} {labels.get(new_status, new_status)}",
            order.delivery_note if new_status == "SUCCESS" else order.failure_reason,
            f"/transactions.html?order={order.id}")
+    return order
+
+
+def confirm_qris_payment(db: Session, order: Order, actor_id: uuid.UUID) -> Order:
+    """Admin memastikan pembayaran QRIS masuk. Akun stok langsung dikirim bila tersedia."""
+    if order.payment_method != "QRIS":
+        raise AppError("NOT_QRIS", "Pesanan ini bukan pembayaran QRIS", 409)
+    if order.payment_status == "PAID":
+        return order
+    if order.status in ("CANCELLED", "FAILED"):
+        raise AppError("ORDER_CLOSED", "Pesanan sudah dibatalkan/gagal", 409)
+
+    order.payment_status, order.paid_at, order.processed_by = "PAID", now(), actor_id
+    product = order.product
+    item = order.items[0] if order.items else None
+    pkg = db.get(ProductPackage, item.package_id) if item and item.package_id else None
+
+    accs: list[StockAccount] = []
+    if pkg and item and product.track_stock and product.fulfillment == "MANUAL":
+        try:
+            ensure_stock_accounts_table()
+            accs = take_stock_accounts(db, pkg, item.quantity, order)
+        except Exception:
+            accs = []
+
+    old = order.status
+    if accs:
+        order.status, order.completed_at = "SUCCESS", now()
+        order.delivery_note = format_delivery(product, pkg, accs)
+        db.add(TransactionLog(order_id=order.id, from_status=old, to_status="SUCCESS", actor_id=actor_id,
+                              actor_type="ADMIN", message="Pembayaran QRIS diterima, akun dikirim otomatis dari stok"))
+        notify(db, order.user_id, f"Pesanan {order.order_number} berhasil",
+               f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.",
+               f"/transactions.html?order={order.id}")
+    else:
+        if order.status == "PENDING":
+            order.status = "PROCESSING"
+        db.add(TransactionLog(order_id=order.id, from_status=old, to_status=order.status, actor_id=actor_id,
+                              actor_type="ADMIN", message="Pembayaran QRIS dikonfirmasi admin"))
+        notify(db, order.user_id, f"Pembayaran {order.order_number} diterima",
+               f"{product.name} — {pkg.name if pkg else ''}. Pesanan sedang diproses.",
+               f"/transactions.html?order={order.id}")
     return order
 
 

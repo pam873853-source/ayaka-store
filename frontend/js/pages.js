@@ -6,7 +6,7 @@ import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, fillGameMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
-         toast, toastError, linkify } from "./app.js";
+         toast, toastError, linkify, qrisPaymentModal } from "./app.js";
 
 const safeNext = (n) => (n && /^[a-z0-9_-]+\.html(\?[\w=&%.\-]*)?$/i.test(n) ? n : null);
 const kpi = (label, value, ic, sub = "") => `<div class="card kpi"><span class="kpi-label">${icon(ic)}${esc(label)}</span><span class="kpi-value">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
@@ -234,13 +234,18 @@ async function openOrder(id, reload) {
       ${o.provider ? `<dt>Status provider</dt><dd>${esc(o.provider.status || "-")}${o.provider.remains != null ? ` · sisa ${num(o.provider.remains)}` : ""}</dd>` : ""}</dl>
     ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin</button></div>` : ""}
     ${o.failure_reason ? `<div class="notice">${icon("alert")}<span>${esc(o.failure_reason)}</span></div>` : ""}
+    ${o.qris ? `<div class="notice">${icon("info")}<span>Menunggu pembayaran QRIS. Buka QR di bawah, lalu bayar sesuai nominal.</span></div>` : ""}
     <div class="stack-sm"><span class="label">Riwayat status</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("") || '<span class="hint">-</span>'}</div></div></div>`,
-    foot: `${o.status === "PENDING" ? '<button class="btn btn-danger" data-cancel>Batalkan pesanan</button>' : ""}<button class="btn" data-close>Tutup</button>` });
+    foot: `${o.qris ? '<button class="btn btn-primary" data-qris>Lihat QR pembayaran</button>' : ""}${o.status === "PENDING" ? '<button class="btn btn-danger" data-cancel>Batalkan pesanan</button>' : ""}<button class="btn" data-close>Tutup</button>` });
   m.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(o.delivery_note));
+  m.root.querySelector("[data-qris]")?.addEventListener("click", () => qrisPaymentModal(o, o.qris));
   m.root.querySelector("[data-cancel]")?.addEventListener("click", async (e) => {
-    if (!(await confirmDialog("Batalkan pesanan?", "Saldo akan dikembalikan penuh ke akun Anda.", "Batalkan", true))) return;
+    const msg = o.payment_status === "PAID"
+      ? "Pembayaran yang sudah masuk tidak otomatis kembali. Hubungi admin untuk pengembalian dana."
+      : "Pesanan akan dibatalkan dan stok dikembalikan.";
+    if (!(await confirmDialog("Batalkan pesanan?", msg, "Batalkan", true))) return;
     setLoading(e.target, true);
-    try { await post(`/api/me/orders/${o.id}/cancel`); m.close(); toast("Pesanan dibatalkan", "Saldo telah dikembalikan.", "success"); const s = await loadSession(true); refreshBalance(s.user.balance); reload?.(); }
+    try { await post(`/api/me/orders/${o.id}/cancel`); m.close(); toast("Pesanan dibatalkan", "", "success"); reload?.(); }
     catch (err) { setLoading(e.target, false); toastError(err); }
   });
 }

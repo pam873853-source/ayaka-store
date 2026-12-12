@@ -24,6 +24,11 @@ from contextlib import asynccontextmanager  # noqa: E402
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     try:
+        from services import ensure_order_payment_columns
+        ensure_order_payment_columns()
+    except Exception as exc:  # jangan gagalkan startup; kolom juga ada di schema.sql
+        logging.getLogger("ayaka").warning("Migrasi kolom pembayaran gagal: %s", exc)
+    try:
         from seed import bootstrap_admin
         logging.getLogger("ayaka").info(bootstrap_admin())
     except Exception as exc:  # jangan gagalkan startup karena bootstrap

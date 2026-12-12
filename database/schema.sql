@@ -271,6 +271,9 @@ CREATE TABLE IF NOT EXISTS orders (
   product_id       uuid NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
   status           order_status NOT NULL DEFAULT 'PENDING',
   total_amount     numeric(14,2) NOT NULL CHECK (total_amount >= 0),
+  payment_method   varchar(10) NOT NULL DEFAULT 'BALANCE',
+  payment_status   varchar(12) NOT NULL DEFAULT 'PAID',
+  paid_at          timestamptz,
   source           varchar(8) NOT NULL DEFAULT 'WEB' CHECK (source IN ('WEB','API')),
   api_key_id       uuid REFERENCES api_keys(id) ON DELETE SET NULL,
   idempotency_key  varchar(80),
@@ -541,6 +544,10 @@ CREATE INDEX IF NOT EXISTS ix_oauth_accounts_user ON oauth_accounts (user_id);
 -- Migrasi idempotent untuk database yang dibuat dari versi schema sebelumnya
 -- =====================================================================
 ALTER TABLE provider_services ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method varchar(10) NOT NULL DEFAULT 'BALANCE';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status varchar(12) NOT NULL DEFAULT 'PAID';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+CREATE INDEX IF NOT EXISTS ix_orders_payment ON orders (payment_status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_provider_services_catalog ON provider_services (provider_id, is_active, category);
 CREATE INDEX IF NOT EXISTS ix_provider_services_rate ON provider_services (provider_id, rate_per_1000);
 

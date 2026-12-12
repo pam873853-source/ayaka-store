@@ -20,9 +20,10 @@ from models import (AdminLog, ApiKey, ApiUsageLog, MaintenanceLog, Order, Produc
 from schemas import (WhatsappSettingsIn, BulkStatusIn, ApiKeyAdminIn, BalanceAdjustIn, MaintenanceIn, OrderStatusIn, PackageIn, PackagePatch,
                      ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockAccountsIn, StockIn, StoreSettingsIn, UserPatch)
 from security import clean_text
-from services import (ProviderError, _ledger, admin_overview, audit, change_stock, ensure_stock_accounts_table, get_adapter, get_setting,
-                      lock_user, maintenance_state, rupiah, notify, order_series, put_setting, ser_order, ser_package,
-                      ser_product, set_order_status, store_image, sync_provider_order, top_products)
+from services import (ProviderError, _ledger, admin_overview, audit, change_stock, confirm_qris_payment,
+                      ensure_stock_accounts_table, get_adapter, get_setting, lock_user, maintenance_state, rupiah,
+                      notify, order_series, put_setting, ser_order, ser_package, ser_product, set_order_status,
+                      store_image, submit_to_provider, sync_provider_order, top_products)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -358,12 +359,38 @@ def order_detail(oid: uuid.UUID, db: Session = Depends(get_db), _: CurrentUser =
     return ok(d)
 
 
+@router.post("/orders/{oid}/paid")
+def order_paid(oid: uuid.UUID, request: Request, db: Session = Depends(get_db),
+               cu: CurrentUser = Depends(admin_perm("orders.manage"))):
+    """Tandai pembayaran QRIS sudah masuk; akun stok langsung dikirim bila tersedia."""
+    o = db.scalar(select(Order).where(Order.id == oid).with_for_update(of=Order))
+    if not o:
+        raise AppError("NOT_FOUND", "Pesanan tidak ditemukan", 404)
+    try:
+        confirm_qris_payment(db, o, cu.id)
+        audit(db, cu.id, "order.paid", "order", o.id, {"method": "QRIS"}, client_ip(request))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(o)
+    if o.status == "PROCESSING" and o.product.fulfillment == "PROVIDER" and not o.provider_order:
+        try:
+            submit_to_provider(db, o.id)
+        except Exception:
+            pass
+        db.refresh(o)
+    return ok(ser_order(o, admin=True))
+
+
 @router.post("/orders/{oid}/status")
 def order_status(oid: uuid.UUID, body: OrderStatusIn, request: Request, db: Session = Depends(get_db),
                  cu: CurrentUser = Depends(admin_perm("orders.manage"))):
     o = db.scalar(select(Order).where(Order.id == oid).with_for_update(of=Order))
     if not o:
         raise AppError("NOT_FOUND", "Pesanan tidak ditemukan", 404)
+    if (o.payment_method == "QRIS" and o.payment_status != "PAID" and body.status in ("PROCESSING", "SUCCESS")):
+        raise AppError("PAYMENT_UNCONFIRMED", "Konfirmasi pembayaran QRIS dulu sebelum memproses pesanan ini", 409)
     if body.status == "SUCCESS" and o.product.fulfillment == "MANUAL" and not (body.delivery_note or o.delivery_note):
         raise AppError("VALIDATION_ERROR", "Isi catatan pengiriman (detail akun/kode) sebelum menandai SUCCESS", 422)
     try:

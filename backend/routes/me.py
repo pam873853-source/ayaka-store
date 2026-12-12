@@ -16,6 +16,7 @@ from middleware import AppError, ok, rate_limit
 from models import ApiKey, Notification, Order, Product, Transaction, TransactionLog, UserProfile, UserSetting
 from routes.auth import me_payload
 from schemas import ApiKeyIn, OrderIn, ProfileIn, SettingsIn
+from qris import QrisError, payment_payload
 from security import clean_text
 from services import create_order, ser_order, set_order_status, store_image, order_series, sync_provider_order
 
@@ -110,12 +111,21 @@ def my_stats(range: str = Query("7d", pattern="^(24h|7d|30d)$"), cu: CurrentUser
 
 
 # ------------------------------------------------------------------ pesanan
+def _attach_qris(data: dict, order: Order) -> dict:
+    if order.payment_method == "QRIS" and order.payment_status == "UNPAID":
+        try:
+            data["qris"] = {**payment_payload(order.total_amount), "amount": float(order.total_amount)}
+        except QrisError as exc:
+            raise AppError("QRIS_UNAVAILABLE", f"QR pembayaran gagal dibuat: {exc}", 503) from exc
+    return data
+
+
 @router.post("/orders", status_code=201)
 def place_order(body: OrderIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     rate_limit(db, f"order:{cu.id}", 10, 60)
     order = create_order(db, cu.id, body.package_id, body.quantity, body.target, body.note, "WEB",
-                         idempotency_key=body.idempotency_key)
-    return ok(ser_order(order))
+                         idempotency_key=body.idempotency_key, payment_method="QRIS")
+    return ok(_attach_qris(ser_order(order), order))
 
 
 @router.get("/orders")
@@ -144,7 +154,7 @@ def my_order(order_id: uuid.UUID, cu: CurrentUser = Depends(get_current_user), d
         except AppError:
             pass
     logs = db.scalars(select(TransactionLog).where(TransactionLog.order_id == o.id).order_by(TransactionLog.created_at))
-    d = ser_order(o)
+    d = _attach_qris(ser_order(o), o)
     d["timeline"] = [{"from": l.from_status, "to": l.to_status, "actor": l.actor_type, "message": l.message,
                       "at": l.created_at} for l in logs]
     return ok(d)

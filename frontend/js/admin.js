@@ -514,7 +514,7 @@ async function vOrders() {
       <input class="input" id="oq" placeholder="Cari no. pesanan / username" style="max-width:280px" maxlength="80"></div><div id="ol"></div><div class="row-between" id="op"></div></section>`;
   const load = async () => {
     const r = await get(`/api/admin/orders?page=${page}&per_page=20${status ? "&status=" + status : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`);
-    $("#ol").innerHTML = r.data.length ? table(["No.", "Pelanggan", "Produk / paket", "Sumber", "Status", "#Total", "Waktu", ""], r.data.map((o) => `<tr><td class="mono">${esc(o.order_number)}</td><td>@${esc(o.user.username)}</td><td>${esc(o.product.name)}<br><small class="faint">${esc(o.items[0]?.package_name || "")} × ${num(o.items[0]?.quantity)}</small></td><td>${esc(o.source)}</td><td>${badge(o.status)}</td><td class="num">${rupiah(o.total_amount)}</td><td>${dt(o.created_at)}</td><td><button class="btn btn-sm" data-o="${esc(o.id)}">Kelola</button></td></tr>`)) : emptyState("Tidak ada transaksi", "", "receipt");
+    $("#ol").innerHTML = r.data.length ? table(["No.", "Pelanggan", "Produk / paket", "Sumber", "Status", "#Total", "Waktu", ""], r.data.map((o) => `<tr><td class="mono">${esc(o.order_number)}</td><td>@${esc(o.user.username)}</td><td>${esc(o.product.name)}<br><small class="faint">${esc(o.items[0]?.package_name || "")} × ${num(o.items[0]?.quantity)}</small></td><td>${esc(o.source)}</td><td>${badge(o.status)}${o.payment_method === "QRIS" && o.payment_status !== "PAID" ? '<br><small class="faint">QRIS belum dibayar</small>' : ""}</td><td class="num">${rupiah(o.total_amount)}</td><td>${dt(o.created_at)}</td><td><button class="btn btn-sm" data-o="${esc(o.id)}">Kelola</button></td></tr>`)) : emptyState("Tidak ada transaksi", "", "receipt");
     const pages = Math.max(1, Math.ceil((r.meta.total || 0) / 20));
     $("#op").innerHTML = `<span class="hint">${num(r.meta.total)} transaksi · halaman ${page}/${pages}</span><div class="row"><button class="btn btn-sm" data-pg="-1" ${page <= 1 ? "disabled" : ""}>${icon("chevronLeft")}</button><button class="btn btn-sm" data-pg="1" ${page >= pages ? "disabled" : ""}>${icon("chevronRight")}</button></div>`;
     $$("[data-pg]").forEach((b) => b.addEventListener("click", () => { page += Number(b.dataset.pg); load(); }));
@@ -528,9 +528,10 @@ async function vOrders() {
 const NEXT = { PENDING: ["PROCESSING", "SUCCESS", "FAILED", "CANCELLED"], PROCESSING: ["SUCCESS", "FAILED"], SUCCESS: [], FAILED: [], CANCELLED: [] };
 async function orderModal(id, reload) {
   let o; try { o = (await get(`/api/admin/orders/${id}`)).data; } catch (e) { return toastError(e); }
-  const it = o.items[0] || {}, nx = NEXT[o.status] || [];
+  const it = o.items[0] || {}, unpaidQris = o.payment_method === "QRIS" && o.payment_status !== "PAID",
+    nx = unpaidQris ? ["FAILED", "CANCELLED"].filter((s) => (NEXT[o.status] || []).includes(s)) : (NEXT[o.status] || []);
   const m = modal({ title: `Pesanan ${o.order_number}`, wide: true, body: `<div class="stack"><div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product.name)}</strong>${badge(o.status)}</div></div>
-    <dl class="kv"><dt>Pelanggan</dt><dd>@${esc(o.user.username)} · ${esc(o.user.email)}</dd><dt>Paket</dt><dd>${esc(it.package_name)} × ${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Sumber</dt><dd>${esc(o.source)}</dd>
+    <dl class="kv"><dt>Pelanggan</dt><dd>@${esc(o.user.username)} · ${esc(o.user.email)}</dd><dt>Paket</dt><dd>${esc(it.package_name)} × ${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Pembayaran</dt><dd>${esc(o.payment_method)} · ${o.payment_status === "PAID" ? "LUNAS" : "BELUM DIBAYAR"}${o.paid_at ? ` · ${dt(o.paid_at)}` : ""}</dd><dt>Sumber</dt><dd>${esc(o.source)}</dd>
       ${Object.entries(o.target || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`).join("")}${o.note ? `<dt>Catatan pelanggan</dt><dd>${esc(o.note)}</dd>` : ""}
       ${o.provider ? `<dt>Provider order ID</dt><dd class="mono">${esc(o.provider.external_order_id || "-")}</dd><dt>Status provider</dt><dd>${esc(o.provider.status || "-")}</dd>` : ""}<dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
     ${o.delivery_note ? `<div class="stack-sm"><span class="label">Catatan pengiriman</span><div class="secret-box" style="white-space:pre-wrap">${esc(o.delivery_note)}</div></div>` : ""}
@@ -539,10 +540,20 @@ async function orderModal(id, reload) {
       <div class="field" data-dn><label>Catatan pengiriman (detail akun / kode) — wajib untuk SUCCESS manual</label><textarea class="textarea" name="delivery_note" maxlength="4000">${esc(o.delivery_note || "")}</textarea></div>
       <div class="field"><label>Alasan (untuk FAILED / CANCELLED)</label><input class="input" name="reason" maxlength="1000"></div></form>` : '<p class="hint">Status final — tidak dapat diubah lagi.</p>'}
     <div class="stack-sm"><span class="label">Timeline</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("")}</div></div></div>`,
-    foot: `${o.provider && o.status === "PROCESSING" ? `<button class="btn" data-sync>${icon("refresh")} Sinkron provider</button>` : ""}<button class="btn" data-close>Tutup</button>${nx.length ? '<button class="btn btn-primary" data-apply>Terapkan status</button>' : ""}` });
+    foot: `${o.payment_method === "QRIS" && o.payment_status !== "PAID" && !["SUCCESS", "FAILED", "CANCELLED"].includes(o.status) ? '<button class="btn btn-primary" data-paid>QRIS sudah dibayar</button>' : ""}${o.provider && o.status === "PROCESSING" ? `<button class="btn" data-sync>${icon("refresh")} Sinkron provider</button>` : ""}<button class="btn" data-close>Tutup</button>${nx.length ? '<button class="btn btn-primary" data-apply>Terapkan status</button>' : ""}` });
+  m.root.querySelector("[data-paid]")?.addEventListener("click", async (e) => {
+    if (!(await confirmDialog("Pembayaran QRIS sudah masuk?", `Pastikan ${rupiah(o.total_amount)} untuk pesanan ${o.order_number} sudah diterima di aplikasi merchant. Akun stok akan langsung dikirim bila tersedia.`, "Ya, sudah dibayar"))) return;
+    setLoading(e.target, true);
+    try {
+      const { data } = await post(`/api/admin/orders/${o.id}/paid`);
+      m.close();
+      toast("Pembayaran dikonfirmasi", data.delivery_note ? "Akun sudah dikirim otomatis." : `Status: ${data.status}`, "success");
+      reload?.();
+    } catch (err) { setLoading(e.target, false); toastError(err); }
+  });
   m.root.querySelector("[data-apply]")?.addEventListener("click", async (e) => {
     const f = m.root.querySelector("#osf"); const st = f.status.value;
-    if (["FAILED", "CANCELLED"].includes(st) && !(await confirmDialog(`Tandai ${st}?`, "Saldo pelanggan akan dikembalikan dan stok dipulihkan.", "Lanjutkan", true))) return;
+    if (["FAILED", "CANCELLED"].includes(st) && !(await confirmDialog(`Tandai ${st}?`, "Stok akan dipulihkan. Saldo hanya dikembalikan untuk pesanan yang dibayar dari saldo.", "Lanjutkan", true))) return;
     setLoading(e.target, true);
     try { await post(`/api/admin/orders/${o.id}/status`, { status: st, delivery_note: f.delivery_note.value.trim() || null, reason: f.reason.value.trim() || null }); m.close(); toast("Status diperbarui", st, "success"); reload?.(); }
     catch (err) { setLoading(e.target, false); toastError(err); }

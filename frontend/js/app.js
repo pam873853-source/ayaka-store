@@ -156,6 +156,45 @@ export function modal({ title, body = "", foot = "", wide = false, onOpen } = {}
   onOpen?.(api);
   return api;
 }
+export function qrisPaymentModal(order, qris) {
+  const image = qris?.image || "";
+  const amount = qris?.amount ?? order.total_amount;
+  const m = modal({
+    title: "Pembayaran QRIS",
+    body: `<div class="stack" style="justify-items:center;text-align:center;gap:.75rem">
+      <p class="muted" style="margin:0">Pesanan <span class="mono">${esc(order.order_number)}</span></p>
+      <div style="font-size:1.45rem;font-weight:700">${rupiah(amount)}</div>
+      <div style="background:#fff;padding:12px;border-radius:14px;line-height:0;box-shadow:0 1px 4px rgba(0,0,0,.12)">
+        <img src="${image}" alt="QRIS pembayaran ${esc(order.order_number)}" width="240" height="240" style="width:min(240px,70vw);height:auto;display:block">
+      </div>
+      <p class="hint" style="margin:0">Scan dengan aplikasi bank atau e-wallet. Nominal sudah terisi otomatis, jangan diubah.</p>
+      <div class="notice">${icon("info")}<span data-qris-status>Menunggu pembayaran dan verifikasi admin. Halaman ini mengecek status otomatis.</span></div>
+    </div>`,
+    foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">Cek status</a>`
+  });
+
+  const timer = setInterval(async () => {
+    if (!document.body.contains(m.el)) { clearInterval(timer); return; }
+    try {
+      const { data } = await get(`/api/me/orders/${encodeURIComponent(order.id)}`);
+      if (data.delivery_note) {
+        clearInterval(timer);
+        m.close();
+        const done = modal({ title: "Pembelian berhasil", body: `<div class="stack"><div class="row">${badge(data.status)}<span class="mono">${esc(data.order_number)}</span></div>
+          <p class="muted">Pembayaran diterima. Akun premium Anda sudah dikirim dan tersimpan di Riwayat Transaksi.</p>
+          <div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(data.delivery_note)}</div>
+          <button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button></div>`,
+          foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(data.id)}">Riwayat Transaksi</a>` });
+        done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(data.delivery_note));
+      } else if (data.payment_status === "PAID") {
+        const line = m.root.querySelector("[data-qris-status]");
+        if (line) line.textContent = "Pembayaran diterima. Pesanan sedang diproses.";
+      }
+    } catch {}
+  }, 6000);
+  return m;
+}
+
 export function confirmDialog(title, message, okLabel = "Lanjutkan", danger = false) {
   return new Promise((resolve) => {
     let done = false;

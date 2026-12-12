@@ -3,7 +3,7 @@ import { get, post } from "./api.js";
 import { POLL_PRODUCT_MS } from "./config.js";
 import { currentSession, loadSession } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
-         setLoading, showFieldErrors, skeletonCards, toast, toastError, dt, linkify, copyText } from "./app.js";
+         setLoading, showFieldErrors, skeletonCards, toast, toastError, dt, linkify, copyText, qrisPaymentModal } from "./app.js";
 
 const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm" };
 
@@ -187,9 +187,8 @@ export async function initProductDetail() {
         ${qtyField}${fields}
         <div class="field"><label for="note">Catatan (opsional)</label><input class="input" id="note" name="note" maxlength="500" autocomplete="off"></div>
         ${qtyField && pk.pricing_mode !== "PER_1000" ? "" : `<div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>`}
-        ${s ? `<p class="hint">Saldo Anda: <strong data-balance>${rupiah(s.user.balance)}</strong></p>` : ""}
         <button class="btn btn-primary btn-lg btn-block" type="submit" ${product.track_stock && pk.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${s ? "Beli Sekarang" : "Login untuk membeli"}</button>
-        <p class="hint">Saldo hanya dipotong setelah stok dan saldo tervalidasi server. Status awal pesanan PENDING hingga dikonfirmasi admin/provider.</p>
+        <p class="hint">Bayar dengan QRIS. QR bernominal otomatis muncul setelah menekan Beli Sekarang. Akun dikirim setelah pembayaran diverifikasi admin.</p>
       </form>`;
     const form = $("#order-form");
     const calc = () => {
@@ -223,32 +222,28 @@ export async function initProductDetail() {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!currentSession()) { location.href = "login.html?next=" + encodeURIComponent("product.html?slug=" + slug); return; }
-      const { p, q, t } = calc();
+      const { p, q } = calc();
       if (!form.reportValidity()) return;
       if (q < p.min_qty || q > p.max_qty) { toast("Jumlah tidak valid", `Masukkan ${p.min_qty}–${p.max_qty}`, "error"); return; }
       const target = {}; $$("[data-target]", form).forEach((i) => (target[i.name] = i.value.trim()));
-      const lines = Object.entries(target).filter(([, v]) => v).map(([k, v]) => `<dt>${esc((product.input_fields.find((f) => f.key === k) || {}).label || k)}</dt><dd>${esc(v)}</dd>`).join("");
-      const bal = currentSession().user.balance;
-      const m = modal({ title: "Konfirmasi pesanan", body: `<dl class="kv"><dt>Produk</dt><dd>${esc(product.name)}</dd><dt>Paket</dt><dd>${esc(p.name)}</dd><dt>Jumlah</dt><dd>${q.toLocaleString("id-ID")}</dd>${lines}<dt>Total</dt><dd>${rupiah(t)}</dd><dt>Saldo saat ini</dt><dd>${rupiah(bal)}</dd><dt>Sisa saldo</dt><dd>${bal >= t ? rupiah(bal - t) : '<span style="color:var(--bad)">Tidak cukup</span>'}</dd></dl>
-        ${bal < t ? `<div class="notice" style="margin-top:1rem">${icon("info")}<span>Saldo tidak mencukupi. Fitur Top Up Saldo segera hadir — hubungi admin untuk penambahan saldo.</span></div>` : ""}`,
-        foot: `<button class="btn" data-close>Batal</button><button class="btn btn-primary" data-confirm ${bal < t ? "disabled" : ""}>Konfirmasi & Bayar</button>` });
-      m.root.querySelector("[data-confirm]").addEventListener("click", async (ev) => {
-        const btn = ev.currentTarget; setLoading(btn, true, "Memvalidasi…");
-        try {
-          const idem = "web-" + (crypto.randomUUID?.() || Date.now());
-          const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem });
-          m.close();
-          await loadSession(true); refreshBalance(currentSession().user.balance);
+      const btn = form.querySelector('button[type="submit"]');
+      setLoading(btn, true, "Membuat QR…");
+      try {
+        const idem = "web-" + (crypto.randomUUID?.() || Date.now());
+        const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem });
+        if (order.qris) {
+          qrisPaymentModal(order, order.qris);
+        } else {
           const done = modal({ title: order.delivery_note ? "Pembelian berhasil" : "Pesanan dibuat", body: `<div class="stack"><div class="row">${badge(order.status)}<span class="mono">${esc(order.order_number)}</span></div>
             ${order.delivery_note ? `<p class="muted">Akun premium Anda sudah dikirim. Simpan detail di bawah ini (juga tersimpan di Riwayat Transaksi).</p>
             <div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(order.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button>`
-            : `<p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. ${order.status === "PENDING" ? "Admin akan memproses dan mengonfirmasi pesanan Anda." : order.status === "PROCESSING" ? "Pesanan diteruskan ke provider." : ""} Pantau perubahan status di Riwayat Transaksi.</p>`}
-            <dl class="kv"><dt>Total dibayar</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
-            foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">${order.delivery_note ? "Riwayat Transaksi" : "Lihat status"}</a>` });
+            : `<p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. Pantau perubahan status di Riwayat Transaksi.</p>`}
+            <dl class="kv"><dt>Total</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
+            foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">Lihat status</a>` });
           done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(order.delivery_note));
-          product = await fetchProduct(); renderPanel(); loadHistory();
-        } catch (err) { setLoading(btn, false); m.close(); showFieldErrors(form, err); toastError(err); if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
-      });
+        }
+        product = await fetchProduct(); renderPanel(); loadHistory();
+      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
     });
   };
 
