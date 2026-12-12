@@ -505,7 +505,7 @@ async function setupNotifications() {
       btn.querySelector(".n-dot")?.remove();
       if (unread) btn.insertAdjacentHTML("beforeend", '<span class="n-dot"></span>');
       panel.innerHTML = `<div class="row-between" style="padding:.4rem .6rem .6rem"><strong>Notifikasi</strong>${unread ? '<button class="btn btn-ghost btn-sm" data-read-all>Tandai dibaca</button>' : ""}</div>` +
-        (data.length ? data.map((n) => `<a class="notif-item ${n.read ? "" : "unread"}" href="${esc(n.link || "#")}"><span class="n-title" style="font-weight:600">${esc(n.title)}</span>${n.body ? `<span class="muted">${esc(n.body)}</span>` : ""}<small class="faint">${ago(n.created_at)}</small></a>`).join("") : emptyState("Belum ada notifikasi", "", "bell"));
+        (data.length ? data.map((n) => `<a class="notif-item ${n.read ? "" : "unread"}" href="${esc(n.link || "#")}"><span class="n-title" style="font-weight:600">${esc(n.title)}</span>${n.body ? `<span class="muted n-body">${esc(n.body)}</span>` : ""}<small class="faint">${ago(n.created_at)}</small></a>`).join("") : emptyState("Belum ada notifikasi", "", "bell"));
       panel.querySelector("[data-read-all]")?.addEventListener("click", async (e) => { e.stopPropagation(); await post("/api/me/notifications/read-all"); load(); });
     } catch { /* diam */ }
   };

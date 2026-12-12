@@ -357,6 +357,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .dropdown.open { opacity: 1; transform: none; pointer-events: auto; }
 .notif-item { padding: .7rem .75rem; border-radius: var(--r-sm); display: grid; gap: .15rem; font-size: .86rem; }
 .notif-item:hover { background: var(--card-2); }
+.notif-item .n-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; line-height: 1.45; }
 .notif-item.unread .n-title::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text); margin-right: .45rem; vertical-align: middle; }
 
 /* bottom nav */

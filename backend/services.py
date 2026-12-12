@@ -404,7 +404,7 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
             db.add(TransactionLog(order_id=order.id, from_status="PENDING", to_status="SUCCESS", actor_id=None,
                                   actor_type="SYSTEM", message="Akun premium dikirim otomatis dari stok"))
             notify(db, user.id, f"Pesanan {order.order_number} berhasil",
-                   f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.", f"/transactions.html?order={order.id}")
+                   order.delivery_note, f"/transactions.html?order={order.id}")
         else:
             body = (f"{product.name} — {pkg.name}. Selesaikan pembayaran QRIS untuk memproses pesanan."
                     if pay_qris else f"{product.name} — {pkg.name}. Status: PENDING (menunggu diproses).")
@@ -510,7 +510,7 @@ def deliver_stock_to_order(db: Session, order: Order, actor_id: uuid.UUID | None
     db.add(TransactionLog(order_id=order.id, from_status=old, to_status="SUCCESS", actor_id=actor_id,
                           actor_type=actor_type, message=message))
     notify(db, order.user_id, f"Pesanan {order.order_number} berhasil",
-           f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.",
+           order.delivery_note,
            f"/transactions.html?order={order.id}")
     return order
 
