@@ -495,6 +495,34 @@ export function smoothScrollNavs(root = document) {
   });
 }
 
+function notificationOrderId(href) {
+  try {
+    const url = new URL(href, location.href);
+    if (!/(^|\/)transactions\.html$/.test(url.pathname)) return null;
+    return url.searchParams.get("order") || null;
+  } catch { return null; }
+}
+
+async function openNotificationOrder(id) {
+  let o;
+  try { o = (await get(`/api/me/orders/${encodeURIComponent(id)}`)).data; }
+  catch (e) { toastError(e); return; }
+  const it = o.items?.[0] || {};
+  const m = modal({
+    title: o.delivery_note ? `Akun pesanan ${o.order_number}` : `Pesanan ${o.order_number}`,
+    body: `<div class="stack">
+      <div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product?.name || "")}</strong><span>${badge(o.status)}</span></div></div>
+      <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
+      ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button></div>`
+        : `<div class="notice">${icon("info")}<span>Detail akun belum tersedia. Status pesanan masih ${esc(o.status)}.</span></div>`}
+      ${o.payment_method === "QRIS" && o.payment_status === "PAID" && !o.delivery_note && o.status === "PROCESSING" ? `<div class="notice">${icon("clock")}<span>Pembayaran sudah diterima. Akun sedang disiapkan admin.</span></div>` : ""}
+    </div>`,
+    foot: `${o.qris ? '<button class="btn btn-primary" data-qris>Lihat QR pembayaran</button>' : ""}<a class="btn" href="transactions.html?order=${esc(o.id)}">Riwayat Transaksi</a><button class="btn" data-close>Tutup</button>`
+  });
+  m.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(o.delivery_note));
+  m.root.querySelector("[data-qris]")?.addEventListener("click", () => qrisPaymentModal(o, o.qris));
+}
+
 async function setupNotifications() {
   const btn = $("[data-notif]"), panel = $("[data-notif-panel]");
   if (!btn) return;
@@ -510,6 +538,15 @@ async function setupNotifications() {
     } catch { /* diam */ }
   };
   load();
+  panel.addEventListener("click", (e) => {
+    const item = e.target.closest("a.notif-item");
+    if (!item) return;
+    const id = notificationOrderId(item.getAttribute("href") || "");
+    if (!id) return;
+    e.preventDefault();
+    panel.classList.remove("open");
+    openNotificationOrder(id);
+  });
   btn.addEventListener("click", (e) => { e.stopPropagation(); panel.classList.toggle("open"); });
   document.addEventListener("click", (e) => { if (!panel.contains(e.target)) panel.classList.remove("open"); });
   setInterval(load, 30000);
