@@ -235,6 +235,7 @@ async function openOrder(id, reload) {
     ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin</button></div>` : ""}
     ${o.failure_reason ? `<div class="notice">${icon("alert")}<span>${esc(o.failure_reason)}</span></div>` : ""}
     ${o.qris ? `<div class="notice">${icon("info")}<span>Menunggu pembayaran QRIS. Buka QR di bawah, lalu bayar sesuai nominal.</span></div>` : ""}
+    ${o.payment_method === "QRIS" && o.payment_status === "PAID" && !o.delivery_note && o.status === "PROCESSING" ? `<div class="notice">${icon("clock")}<span>Pembayaran sudah diterima. Akun sedang disiapkan admin.</span></div>` : ""}
     <div class="stack-sm"><span class="label">Riwayat status</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("") || '<span class="hint">-</span>'}</div></div></div>`,
     foot: `${o.qris ? '<button class="btn btn-primary" data-qris>Lihat QR pembayaran</button>' : ""}${o.status === "PENDING" ? '<button class="btn btn-danger" data-cancel>Batalkan pesanan</button>' : ""}<button class="btn" data-close>Tutup</button>` });
   m.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(o.delivery_note));

@@ -311,7 +311,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 }
 .sb-head { display: flex; align-items: center; justify-content: space-between; padding: .25rem .4rem .5rem; gap: .5rem; min-height: 44px; }
 .sb-nav { display: grid; gap: 2px; overflow-y: auto; flex: 1; min-height: 0; align-content: start; scrollbar-width: thin;
-  overscroll-behavior-y: contain; overscroll-behavior-x: none; -webkit-overflow-scrolling: touch; touch-action: pan-y; scroll-behavior: auto; }
+  overscroll-behavior-y: contain; overscroll-behavior-x: none; touch-action: pan-y; scroll-behavior: auto; }
 /* Saat daftar menu digeser, matikan transisi hover supaya sorotan item tidak berkedip / terasa patah-patah. */
 .sb-nav.sb-scrolling .sb-link { transition: none; }
 .sb-group { font-size: .68rem; text-transform: uppercase; letter-spacing: .12em; color: var(--faint); padding: .9rem .75rem .35rem; font-weight: 600; white-space: nowrap; }
@@ -556,8 +556,11 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
     gap: .75rem; overflow: hidden; transform: translateX(-100%); visibility: hidden; box-shadow: var(--shadow);
     transition: transform var(--t) var(--ease), visibility 0s linear var(--t); }
   .shell.sb-open .sidebar { transform: none; visibility: visible; transition: transform var(--t) var(--ease), visibility 0s; }
-  .sb-backdrop { display: block; position: fixed; inset: 0; z-index: 79; background: var(--overlay); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  .sb-backdrop { display: block; position: fixed; inset: 0; z-index: 79; background: var(--overlay);
     opacity: 0; pointer-events: none; transition: opacity var(--t) var(--ease); }
+  .sb-nav .sb-link { transition: none; }
+  .sb-nav .sb-link:hover { background: none; color: var(--muted); }
+  .sb-nav .sb-link.active, .sb-nav .sb-link.active:hover { background: var(--card); color: var(--text); }
   .shell.sb-open .sb-backdrop { opacity: 1; pointer-events: auto; }
   .sb-collapse { display: none; }
   .sb-close { display: inline-flex; }

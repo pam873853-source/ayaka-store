@@ -480,11 +480,17 @@ export function smoothScrollNavs(root = document) {
   $$(".sb-nav", root).forEach((nav) => {
     if (nav.dataset.sbSmooth === "1") return;
     nav.dataset.sbSmooth = "1";
-    let timer;
+    let raf = 0, last = 0, active = false;
+    const stop = () => {
+      if (performance.now() - last < 180) { raf = requestAnimationFrame(stop); return; }
+      nav.classList.remove("sb-scrolling");
+      active = false;
+      raf = 0;
+    };
     nav.addEventListener("scroll", () => {
-      nav.classList.add("sb-scrolling");
-      clearTimeout(timer);
-      timer = setTimeout(() => nav.classList.remove("sb-scrolling"), 160);
+      last = performance.now();
+      if (!active) { active = true; nav.classList.add("sb-scrolling"); }
+      if (!raf) raf = requestAnimationFrame(stop);
     }, { passive: true });
   });
 }

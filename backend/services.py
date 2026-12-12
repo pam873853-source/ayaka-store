@@ -153,6 +153,7 @@ def ser_order(o: Order, admin: bool = False) -> dict:
             d["provider"].update(external_order_id=po.external_order_id, charge=money(po.charge) if po.charge else None)
     if admin:
         d["user"] = {"id": str(o.user_id), "username": o.user.username, "email": o.user.email}
+        d["product"].update(track_stock=o.product.track_stock, fulfillment=o.product.fulfillment)
     return d
 
 
@@ -470,44 +471,82 @@ def set_order_status(db: Session, order: Order, new_status: str, actor_id: uuid.
     return order
 
 
+def deliver_stock_to_order(db: Session, order: Order, actor_id: uuid.UUID | None,
+                           actor_type: str = "ADMIN",
+                           message: str = "Akun premium dikirim dari stok") -> Order:
+    """Kirim akun dari stok untuk pesanan yang sudah dibayar.
+
+    Melempar AppError bila stok akun untuk paket tersebut kosong, sehingga admin tahu
+    harus menambah stok terlebih dahulu. Tidak mengambil akun dua kali bila pesanan
+    sudah punya catatan pengiriman.
+    """
+    if order.delivery_note:
+        if order.status == "SUCCESS":
+            return order
+        raise AppError("DELIVERY_EXISTS", "Pesanan ini sudah memiliki catatan pengiriman", 409)
+    if order.status in ("CANCELLED", "FAILED"):
+        raise AppError("ORDER_CLOSED", "Pesanan sudah dibatalkan/gagal", 409)
+
+    product = order.product
+    item = order.items[0] if order.items else None
+    if not item or not item.package_id:
+        raise AppError("NO_ITEM", "Rincian paket pesanan tidak ditemukan", 409)
+    pkg = db.get(ProductPackage, item.package_id)
+    if not pkg:
+        raise AppError("PACKAGE_NOT_FOUND", "Paket pesanan tidak ditemukan", 409)
+    if not (product.track_stock and product.fulfillment == "MANUAL"):
+        raise AppError("NOT_STOCK_FULFILLED", "Pesanan ini tidak memakai stok akun", 409)
+
+    ensure_stock_accounts_table()
+    accs = take_stock_accounts(db, pkg, item.quantity, order)
+    if not accs:
+        raise AppError("STOCK_EMPTY",
+                       f"Stok akun {product.name} — {pkg.name} kosong. Tambah stok akun di menu Restock, lalu kirim lagi.",
+                       409)
+
+    old = order.status
+    order.status, order.completed_at = "SUCCESS", now()
+    order.delivery_note = format_delivery(product, pkg, accs)
+    db.add(TransactionLog(order_id=order.id, from_status=old, to_status="SUCCESS", actor_id=actor_id,
+                          actor_type=actor_type, message=message))
+    notify(db, order.user_id, f"Pesanan {order.order_number} berhasil",
+           f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.",
+           f"/transactions.html?order={order.id}")
+    return order
+
+
 def confirm_qris_payment(db: Session, order: Order, actor_id: uuid.UUID) -> Order:
     """Admin memastikan pembayaran QRIS masuk. Akun stok langsung dikirim bila tersedia."""
     if order.payment_method != "QRIS":
         raise AppError("NOT_QRIS", "Pesanan ini bukan pembayaran QRIS", 409)
-    if order.payment_status == "PAID":
+    if order.payment_status == "PAID" and order.delivery_note:
         return order
     if order.status in ("CANCELLED", "FAILED"):
         raise AppError("ORDER_CLOSED", "Pesanan sudah dibatalkan/gagal", 409)
 
-    order.payment_status, order.paid_at, order.processed_by = "PAID", now(), actor_id
+    if order.payment_status != "PAID":
+        order.payment_status, order.paid_at = "PAID", now()
+    order.processed_by = actor_id
+    old_status = order.status
+
+    delivered = False
     product = order.product
-    item = order.items[0] if order.items else None
-    pkg = db.get(ProductPackage, item.package_id) if item and item.package_id else None
-
-    accs: list[StockAccount] = []
-    if pkg and item and product.track_stock and product.fulfillment == "MANUAL":
+    if product.track_stock and product.fulfillment == "MANUAL":
         try:
-            ensure_stock_accounts_table()
-            accs = take_stock_accounts(db, pkg, item.quantity, order)
-        except Exception:
-            accs = []
+            deliver_stock_to_order(db, order, actor_id, "ADMIN",
+                                   "Pembayaran QRIS diterima, akun dikirim otomatis dari stok")
+            delivered = True
+        except AppError:
+            delivered = False
 
-    old = order.status
-    if accs:
-        order.status, order.completed_at = "SUCCESS", now()
-        order.delivery_note = format_delivery(product, pkg, accs)
-        db.add(TransactionLog(order_id=order.id, from_status=old, to_status="SUCCESS", actor_id=actor_id,
-                              actor_type="ADMIN", message="Pembayaran QRIS diterima, akun dikirim otomatis dari stok"))
-        notify(db, order.user_id, f"Pesanan {order.order_number} berhasil",
-               f"{product.name} — {pkg.name}. Detail akun ada di Riwayat Transaksi.",
-               f"/transactions.html?order={order.id}")
-    else:
+    if not delivered:
         if order.status == "PENDING":
             order.status = "PROCESSING"
-        db.add(TransactionLog(order_id=order.id, from_status=old, to_status=order.status, actor_id=actor_id,
-                              actor_type="ADMIN", message="Pembayaran QRIS dikonfirmasi admin"))
+        db.add(TransactionLog(order_id=order.id, from_status=old_status, to_status=order.status,
+                              actor_id=actor_id, actor_type="ADMIN",
+                              message="Pembayaran QRIS dikonfirmasi admin"))
         notify(db, order.user_id, f"Pembayaran {order.order_number} diterima",
-               f"{product.name} — {pkg.name if pkg else ''}. Pesanan sedang diproses.",
+               f"{product.name}. Pesanan sedang disiapkan.",
                f"/transactions.html?order={order.id}")
     return order
 

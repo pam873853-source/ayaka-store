@@ -529,25 +529,40 @@ const NEXT = { PENDING: ["PROCESSING", "SUCCESS", "FAILED", "CANCELLED"], PROCES
 async function orderModal(id, reload) {
   let o; try { o = (await get(`/api/admin/orders/${id}`)).data; } catch (e) { return toastError(e); }
   const it = o.items[0] || {}, unpaidQris = o.payment_method === "QRIS" && o.payment_status !== "PAID",
+    canStock = o.product?.track_stock && o.product?.fulfillment === "MANUAL",
+    canDeliver = canStock && o.payment_status === "PAID" && !o.delivery_note && ["PENDING", "PROCESSING"].includes(o.status),
     nx = unpaidQris ? ["FAILED", "CANCELLED"].filter((s) => (NEXT[o.status] || []).includes(s)) : (NEXT[o.status] || []);
   const m = modal({ title: `Pesanan ${o.order_number}`, wide: true, body: `<div class="stack"><div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product.name)}</strong>${badge(o.status)}</div></div>
     <dl class="kv"><dt>Pelanggan</dt><dd>@${esc(o.user.username)} · ${esc(o.user.email)}</dd><dt>Paket</dt><dd>${esc(it.package_name)} × ${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Pembayaran</dt><dd>${esc(o.payment_method)} · ${o.payment_status === "PAID" ? "LUNAS" : "BELUM DIBAYAR"}${o.paid_at ? ` · ${dt(o.paid_at)}` : ""}</dd><dt>Sumber</dt><dd>${esc(o.source)}</dd>
       ${Object.entries(o.target || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`).join("")}${o.note ? `<dt>Catatan pelanggan</dt><dd>${esc(o.note)}</dd>` : ""}
       ${o.provider ? `<dt>Provider order ID</dt><dd class="mono">${esc(o.provider.external_order_id || "-")}</dd><dt>Status provider</dt><dd>${esc(o.provider.status || "-")}</dd>` : ""}<dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
     ${o.delivery_note ? `<div class="stack-sm"><span class="label">Catatan pengiriman</span><div class="secret-box" style="white-space:pre-wrap">${esc(o.delivery_note)}</div></div>` : ""}
+    ${canDeliver ? `<div class="notice">${icon("info")}<span>Stok akun paket ini: <strong>${num(o.stock_available ?? 0)}</strong>. ${Number(o.stock_available || 0) > 0 ? "Tekan Kirim akun dari stok untuk mengirim sekarang." : "Stok masih kosong. Tambah stok akun di menu Restock, lalu tekan Kirim akun dari stok."}</span></div>` : ""}
     ${o.failure_reason ? `<div class="notice">${icon("alert")}<span>${esc(o.failure_reason)}</span></div>` : ""}
     ${nx.length ? `<form id="osf" class="form-grid"><div class="field"><label>Ubah status</label><select class="select" name="status">${nx.map((s) => `<option>${s}</option>`).join("")}</select></div>
       <div class="field" data-dn><label>Catatan pengiriman (detail akun / kode) — wajib untuk SUCCESS manual</label><textarea class="textarea" name="delivery_note" maxlength="4000">${esc(o.delivery_note || "")}</textarea></div>
       <div class="field"><label>Alasan (untuk FAILED / CANCELLED)</label><input class="input" name="reason" maxlength="1000"></div></form>` : '<p class="hint">Status final — tidak dapat diubah lagi.</p>'}
     <div class="stack-sm"><span class="label">Timeline</span><div class="timeline">${(o.timeline || []).map((t) => `<div class="tl"><strong>${esc(t.to)}</strong> ${t.message ? "— " + esc(t.message) : ""}<small>${dt(t.at)} · ${esc(t.actor)}</small></div>`).join("")}</div></div></div>`,
-    foot: `${o.payment_method === "QRIS" && o.payment_status !== "PAID" && !["SUCCESS", "FAILED", "CANCELLED"].includes(o.status) ? '<button class="btn btn-primary" data-paid>QRIS sudah dibayar</button>' : ""}${o.provider && o.status === "PROCESSING" ? `<button class="btn" data-sync>${icon("refresh")} Sinkron provider</button>` : ""}<button class="btn" data-close>Tutup</button>${nx.length ? '<button class="btn btn-primary" data-apply>Terapkan status</button>' : ""}` });
+    foot: `${o.payment_method === "QRIS" && o.payment_status !== "PAID" && !["SUCCESS", "FAILED", "CANCELLED"].includes(o.status) ? '<button class="btn btn-primary" data-paid>QRIS sudah dibayar</button>' : ""}${canDeliver ? '<button class="btn btn-primary" data-deliver>Kirim akun dari stok</button>' : ""}${o.provider && o.status === "PROCESSING" ? `<button class="btn" data-sync>${icon("refresh")} Sinkron provider</button>` : ""}<button class="btn" data-close>Tutup</button>${nx.length ? '<button class="btn btn-primary" data-apply>Terapkan status</button>' : ""}` });
   m.root.querySelector("[data-paid]")?.addEventListener("click", async (e) => {
     if (!(await confirmDialog("Pembayaran QRIS sudah masuk?", `Pastikan ${rupiah(o.total_amount)} untuk pesanan ${o.order_number} sudah diterima di aplikasi merchant. Akun stok akan langsung dikirim bila tersedia.`, "Ya, sudah dibayar"))) return;
     setLoading(e.target, true);
     try {
       const { data } = await post(`/api/admin/orders/${o.id}/paid`);
       m.close();
-      toast("Pembayaran dikonfirmasi", data.delivery_note ? "Akun sudah dikirim otomatis." : `Status: ${data.status}`, "success");
+      if (data.delivery_note) toast("Pembayaran dikonfirmasi", "Akun sudah dikirim otomatis.", "success");
+      else if (canStock) toast("Pembayaran dikonfirmasi", "Akun belum terkirim. Buka pesanan ini lagi, tambah stok akun bila kosong, lalu tekan Kirim akun dari stok.", "info");
+      else toast("Pembayaran dikonfirmasi", `Status: ${data.status}`, "success");
+      reload?.();
+    } catch (err) { setLoading(e.target, false); toastError(err); }
+  });
+  m.root.querySelector("[data-deliver]")?.addEventListener("click", async (e) => {
+    if (!(await confirmDialog("Kirim akun dari stok?", `Akun AVAILABLE tertua untuk paket ini akan dikirim ke @${o.user.username}.`, "Kirim akun"))) return;
+    setLoading(e.target, true);
+    try {
+      const { data } = await post(`/api/admin/orders/${o.id}/deliver`);
+      m.close();
+      toast("Akun terkirim", data.delivery_note ? "Pelanggan dapat melihat detail akun di Riwayat Transaksi." : "Pesanan diperbarui.", "success");
       reload?.();
     } catch (err) { setLoading(e.target, false); toastError(err); }
   });

@@ -21,6 +21,7 @@ from schemas import (WhatsappSettingsIn, BulkStatusIn, ApiKeyAdminIn, BalanceAdj
                      ProductIn, ProductPatch, ProviderIn, ProviderPatch, StockAccountsIn, StockIn, StoreSettingsIn, UserPatch)
 from security import clean_text
 from services import (ProviderError, _ledger, admin_overview, audit, change_stock, confirm_qris_payment,
+                      deliver_stock_to_order,
                       ensure_stock_accounts_table, get_adapter, get_setting, lock_user, maintenance_state, rupiah,
                       notify, order_series, put_setting, ser_order, ser_package, ser_product, set_order_status,
                       store_image, submit_to_provider, sync_provider_order, top_products)
@@ -356,6 +357,10 @@ def order_detail(oid: uuid.UUID, db: Session = Depends(get_db), _: CurrentUser =
     d["timeline"] = [{"from": l.from_status, "to": l.to_status, "actor": l.actor_type, "message": l.message,
                       "at": l.created_at} for l in db.scalars(
         select(TransactionLog).where(TransactionLog.order_id == o.id).order_by(TransactionLog.created_at))]
+    if o.product.track_stock and o.product.fulfillment == "MANUAL" and o.items and o.items[0].package_id:
+        ensure_stock_accounts_table()
+        d["stock_available"] = db.scalar(select(func.count()).select_from(StockAccount).where(
+            StockAccount.package_id == o.items[0].package_id, StockAccount.status == "AVAILABLE"))
     return ok(d)
 
 
@@ -380,6 +385,26 @@ def order_paid(oid: uuid.UUID, request: Request, db: Session = Depends(get_db),
         except Exception:
             pass
         db.refresh(o)
+    return ok(ser_order(o, admin=True))
+
+
+@router.post("/orders/{oid}/deliver")
+def order_deliver(oid: uuid.UUID, request: Request, db: Session = Depends(get_db),
+                  cu: CurrentUser = Depends(admin_perm("orders.manage"))):
+    """Kirim akun dari stok untuk pesanan QRIS yang sudah dibayar namun belum terkirim."""
+    o = db.scalar(select(Order).where(Order.id == oid).with_for_update(of=Order))
+    if not o:
+        raise AppError("NOT_FOUND", "Pesanan tidak ditemukan", 404)
+    if o.payment_status != "PAID":
+        raise AppError("PAYMENT_UNCONFIRMED", "Konfirmasi pembayaran QRIS dulu", 409)
+    try:
+        deliver_stock_to_order(db, o, cu.id, "ADMIN", "Akun premium dikirim dari stok oleh admin")
+        audit(db, cu.id, "order.deliver_stock", "order", o.id, {}, client_ip(request))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(o)
     return ok(ser_order(o, admin=True))
 
 
