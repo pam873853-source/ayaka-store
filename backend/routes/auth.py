@@ -1,14 +1,11 @@
-"""Autentikasi: register, login, logout, refresh token, sesi, ganti password, lupa password (kode via email)."""
+"""Autentikasi: register, login, logout, refresh token, sesi, ganti password."""
 from __future__ import annotations
 
-import hmac
-import logging
-import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import func, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import (CurrentUser, clear_auth_cookies, find_user_by_login, get_current_user, issue_session,
@@ -16,20 +13,16 @@ from auth import (CurrentUser, clear_auth_cookies, find_user_by_login, get_curre
 from database import get_db
 from middleware import AppError, client_ip, ok, rate_limit
 from models import Role, User, UserProfile, UserRole, UserSession, UserSetting
-from schemas import ChangePasswordIn, ForgotPasswordIn, LoginIn, RegisterIn, ResetPasswordIn
+from schemas import ChangePasswordIn, LoginIn, RegisterIn
 from security import (CSRF_COOKIE, DUMMY_HASH, REFRESH_COOKIE, hash_password, needs_rehash, sha256_hex,
                       verify_password)
 from human import verify_turnstile
-from mailer import email_configured, reset_code_email, send_email
 from services import audit, notify
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 MAX_FAILED = 5
 LOCK_MINUTES = 15
-RESET_CODE_MINUTES = 15
-RESET_MAX_ATTEMPTS = 5
-log = logging.getLogger("ayaka")
 
 
 def me_payload(user: User, csrf: str | None = None) -> dict:
@@ -184,98 +177,3 @@ def revoke_session(session_id: uuid.UUID, cu: CurrentUser = Depends(get_current_
     s.revoked_at = datetime.now(timezone.utc)
     db.commit()
     return ok({"revoked": True})
-
-
-# ------------------------------------------------------------------ lupa password (kode 6 digit via Resend)
-PASSWORD_RESETS_DDL = """CREATE TABLE IF NOT EXISTS password_resets (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  code_hash   varchar(64) NOT NULL,
-  attempts    integer NOT NULL DEFAULT 0,
-  expires_at  timestamptz NOT NULL,
-  used_at     timestamptz,
-  created_at  timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS ix_password_resets_user ON password_resets (user_id, created_at DESC)"""
-_resets_ready = False
-
-
-def _ensure_resets_table() -> None:
-    global _resets_ready
-    if _resets_ready:
-        return
-    from database import engine
-    with engine.begin() as conn:
-        for stmt in [x.strip() for x in PASSWORD_RESETS_DDL.split(";") if x.strip()]:
-            conn.execute(text(stmt))
-    _resets_ready = True
-
-
-def _code_hash(user_id, code: str) -> str:
-    return sha256_hex(f"pwreset:{user_id}:{code}")
-
-
-def _user_by_email(db: Session, email: str) -> User | None:
-    return db.scalar(select(User).where(func.lower(User.email) == email.lower()))
-
-
-@router.post("/forgot-password")
-def forgot_password(body: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
-    """Kirim kode reset ke email. Respons selalu sama agar tidak bisa dipakai menebak email terdaftar."""
-    ip = client_ip(request)
-    rate_limit(db, f"forgot-ip:{ip}", 10, 3600)
-    rate_limit(db, f"forgot-email:{body.email}", 3, 900)
-    if not email_configured():
-        raise AppError("EMAIL_NOT_CONFIGURED", "Pengiriman email belum dikonfigurasi admin. Hubungi admin untuk reset password.", 503)
-    _ensure_resets_table()
-    user = _user_by_email(db, body.email)
-    if user and user.is_active:
-        now = datetime.now(timezone.utc)
-        # Kode lama yang belum dipakai dinonaktifkan
-        db.execute(text("UPDATE password_resets SET used_at = :n WHERE user_id = :u AND used_at IS NULL"),
-                   {"n": now, "u": user.id})
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        db.execute(text("INSERT INTO password_resets (user_id, code_hash, expires_at) VALUES (:u, :h, :e)"),
-                   {"u": user.id, "h": _code_hash(user.id, code), "e": now + timedelta(minutes=RESET_CODE_MINUTES)})
-        db.commit()
-        name = (user.profile.full_name if user.profile else None) or user.username
-        if not send_email(user.email, "Kode Reset Password AYAKA STORE", reset_code_email(name, code, RESET_CODE_MINUTES)):
-            raise AppError("EMAIL_FAILED", "Email kode reset gagal dikirim. Coba lagi beberapa saat lagi.", 502)
-    return ok({"sent": True, "expires_in_minutes": RESET_CODE_MINUTES,
-               "message": "Jika email terdaftar, kode reset sudah dikirim. Periksa kotak masuk atau folder spam."})
-
-
-@router.post("/reset-password")
-def reset_password(body: ResetPasswordIn, request: Request, db: Session = Depends(get_db)):
-    ip = client_ip(request)
-    rate_limit(db, f"reset-ip:{ip}", 20, 900)
-    _ensure_resets_table()
-    invalid = AppError("INVALID_CODE", "Kode salah atau sudah kedaluwarsa. Minta kode baru.", 400,
-                       details=[{"field": "code", "message": "Kode salah atau kedaluwarsa"}])
-    user = _user_by_email(db, body.email)
-    if not user or not user.is_active:
-        raise invalid
-    now = datetime.now(timezone.utc)
-    row = db.execute(text("""SELECT id, code_hash, attempts FROM password_resets
-                             WHERE user_id = :u AND used_at IS NULL AND expires_at > :n
-                             ORDER BY created_at DESC LIMIT 1 FOR UPDATE"""), {"u": user.id, "n": now}).first()
-    if not row:
-        raise invalid
-    if not hmac.compare_digest(row.code_hash, _code_hash(user.id, body.code)):
-        attempts = row.attempts + 1
-        db.execute(text("UPDATE password_resets SET attempts = :a, used_at = CASE WHEN :a >= :m THEN :n ELSE used_at END WHERE id = :i"),
-                   {"a": attempts, "m": RESET_MAX_ATTEMPTS, "n": now, "i": row.id})
-        db.commit()
-        raise invalid
-    user.password_hash = hash_password(body.new_password)
-    user.must_change_password = False
-    user.failed_login_count, user.locked_until = 0, None
-    if user.email_verified_at is None:
-        user.email_verified_at = now  # kode diterima di email = email terbukti milik pengguna
-    db.execute(text("UPDATE password_resets SET used_at = :n WHERE id = :i"), {"n": now, "i": row.id})
-    for s in db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))):
-        s.revoked_at = now  # keluarkan semua perangkat
-    notify(db, user.id, "Password diganti", "Password akun Anda berhasil direset lewat kode email.")
-    audit(db, user.id, "user.password_reset", "user", user.id, ip=ip)
-    db.commit()
-    return ok({"reset": True})

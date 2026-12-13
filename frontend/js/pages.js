@@ -55,66 +55,9 @@ export async function initLogin() {
   const params = new URLSearchParams(location.search);
   const next = safeNext(params.get("next")) || "dashboard.html";
   if (currentSession()) { location.replace(next); return; }
-  let mode = ["register", "forgot"].includes(params.get("mode")) ? params.get("mode") : "login";
-  // Lupa password: langkah 1 kirim kode ke email (Resend), langkah 2 masukkan kode + password baru.
-  let fpEmail = "", fpStep = 1;
-  const backToLogin = () => { mode = "login"; fpStep = 1; history.replaceState(null, "", "login.html"); render(); };
-  const renderForgot = () => {
-    const step1 = fpStep === 1;
-    root.innerHTML = `<div class="auth-wrap"><div class="auth-card">
-      <div class="row-between">${brand()}</div>
-      <div class="card stack">
-        <div><h2 class="h2">${step1 ? "Lupa password" : "Buat password baru"}</h2><p class="muted">${step1
-          ? "Masukkan email akun Anda. Kami akan mengirim kode 6 digit untuk mengganti password."
-          : `Kode 6 digit sudah dikirim ke <b>${esc(fpEmail)}</b>. Periksa kotak masuk atau folder spam.`}</p></div>
-        <form id="fp-form" class="form-grid" novalidate>
-          ${step1 ? `<div class="field"><label for="fp-email">Email</label><input class="input" id="fp-email" name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(fpEmail)}" autofocus><div class="field-error"></div></div>`
-          : `<div class="field"><label for="fp-code">Kode verifikasi</label><input class="input mono" id="fp-code" name="code" required inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" placeholder="123456" autofocus style="letter-spacing:.35em;font-size:1.15rem"><div class="field-error"></div></div>
-          <div class="field"><label for="fp-pw">Password baru</label><input class="input" id="fp-pw" name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><div class="hint">Minimal 8 karakter, kombinasi huruf dan angka.</div><div class="field-error"></div></div>
-          <div class="field"><label for="fp-pw2">Ulangi password baru</label><input class="input" id="fp-pw2" name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><div class="field-error"></div></div>`}
-          <button class="btn btn-primary btn-lg btn-block" type="submit">${step1 ? "Kirim kode" : "Simpan password baru"}</button>
-        </form>
-        ${step1 ? "" : `<div class="row-between wrap"><button class="btn btn-ghost btn-sm" type="button" data-fp-resend>Kirim ulang kode</button><button class="btn btn-ghost btn-sm" type="button" data-fp-change>Ganti email</button></div>`}
-      </div>
-      <p class="hint" style="text-align:center"><a href="login.html" data-fp-back>← Kembali ke halaman masuk</a></p></div></div>`;
-    $("[data-fp-back]").addEventListener("click", (e) => { e.preventDefault(); backToLogin(); });
-    $("[data-fp-change]")?.addEventListener("click", () => { fpStep = 1; renderForgot(); });
-    const sendCode = async (btn) => {
-      setLoading(btn, true, "Mengirim…");
-      try {
-        const { data } = await post("/api/auth/forgot-password", { email: fpEmail });
-        toast("Kode dikirim", data.message || "Periksa email Anda.", "success");
-        return true;
-      } catch (err) { toastError(err); return false; } finally { setLoading(btn, false); }
-    };
-    $("[data-fp-resend]")?.addEventListener("click", (e) => sendCode(e.currentTarget));
-    const form = $("#fp-form");
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault(); showFieldErrors(form, null);
-      if (!form.reportValidity()) return;
-      const fd = Object.fromEntries(new FormData(form));
-      const btn = form.querySelector("button[type=submit]");
-      if (step1) {
-        fpEmail = fd.email.trim().toLowerCase();
-        if (await sendCode(btn)) { fpStep = 2; renderForgot(); }
-        return;
-      }
-      if (fd.new_password !== fd.confirm) {
-        showFieldErrors(form, { details: [{ field: "confirm", message: "Password tidak sama" }] });
-        return;
-      }
-      setLoading(btn, true, "Menyimpan…");
-      try {
-        await post("/api/auth/reset-password", { email: fpEmail, code: fd.code.trim(), new_password: fd.new_password });
-        toast("Password diganti", "Silakan masuk dengan password baru Anda.", "success");
-        backToLogin();
-        const li = $("#login"); if (li) li.value = fpEmail;
-      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); }
-    });
-  };
+  let mode = params.get("mode") === "register" ? "register" : "login";
   const root = $("#app");
   const render = () => {
-    if (mode === "forgot") return renderForgot();
     root.innerHTML = `<div class="auth-wrap"><div class="auth-card">
       <div class="row-between">${brand()}<div class="segmented" role="group" aria-label="Tema">${["system", "dark", "light"].map((t) => `<button type="button" data-theme-set="${t}" aria-pressed="${(document.documentElement.dataset.themePref || "system") === t}" title="${{ system: "Sistem", dark: "Gelap", light: "Terang" }[t]}">${icon({ system: "monitor", dark: "moon", light: "sun" }[t])}<span class="sr-only">${t}</span></button>`).join("")}</div></div>
       <div class="card stack">
@@ -127,8 +70,7 @@ export async function initLogin() {
           <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" required maxlength="254" autocomplete="email"><div class="field-error"></div></div>` : `
           <div class="field"><label for="login">Username atau email</label><input class="input" id="login" name="login" required maxlength="254" autocomplete="username" autofocus><div class="field-error"></div></div>`}
           <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" required minlength="${mode === "register" ? 8 : 1}" maxlength="128" autocomplete="${mode === "register" ? "new-password" : "current-password"}">${mode === "register" ? '<div class="hint">Minimal 8 karakter, kombinasi huruf dan angka.</div>' : ""}<div class="field-error"></div></div>
-          ${mode === "login" ? `<div class="row-between" style="margin-top:-.35rem"><span></span><a href="login.html?mode=forgot" data-forgot class="hint">Lupa password?</a></div>
-          <label class="check-line" for="terms"><input type="checkbox" id="terms" name="terms" value="1"><span>Saya setuju dengan <b>Syarat &amp; Ketentuan</b> serta <b>Kebijakan Privasi</b> AYAKA STORE.</span></label>
+          ${mode === "login" ? `<label class="check-line" for="terms"><input type="checkbox" id="terms" name="terms" value="1"><span>Saya setuju dengan <b>Syarat &amp; Ketentuan</b> serta <b>Kebijakan Privasi</b> AYAKA STORE.</span></label>
           <div class="field-error" data-terms-error></div>` : ""}
           <div data-ts hidden></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit">${mode === "login" ? "Masuk" : "Daftar"}</button>
@@ -147,7 +89,6 @@ export async function initLogin() {
       </section></div>`;
     fillShowcase();
     $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));
-    $("[data-forgot]")?.addEventListener("click", (e) => { e.preventDefault(); mode = "forgot"; history.replaceState(null, "", "login.html?mode=forgot"); render(); });
     const form = $("#auth-form");
     const tsP = turnstileWidget($("[data-ts]"), { action: mode });
     const needToken = async () => {

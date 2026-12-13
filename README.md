@@ -82,8 +82,6 @@ Salin `.env.example` dan isi nilainya (di Vercel: Project → Settings → Envir
 | `NOKOS_MARKUP_PERCENT` | – | Markup harga nokos (%) bila belum diatur di admin |
 | `INDOSMM_PASSWORD` | untuk total belanja | Password login indosmm.id (hanya disimpan sebagai environment variable server) |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | disarankan | Cloudflare Turnstile. Kosong = verifikasi nonaktif |
-| `RESEND_API_KEY` | untuk lupa password | API key [Resend](https://resend.com) untuk mengirim kode reset password ke email pelanggan. Kosong = fitur lupa password menampilkan pesan "belum dikonfigurasi" |
-| `RESEND_FROM` | opsional | Pengirim email, mis. `AYAKA STORE <noreply@domainanda.com>` (domain harus diverifikasi di Resend). Default `AYAKA STORE <onboarding@resend.dev>` hanya bisa mengirim ke email pemilik akun Resend |
 | `HUMAN_VERIFICATION_TTL_HOURS` | – | Masa berlaku verifikasi awal (default 12 jam) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | – | Login dengan GitHub. Kosong = tombol GitHub disembunyikan |
 | `PUBLIC_API_BASE_URL` | disarankan | URL publik (mis. `https://ayaka-store.vercel.app`), dipakai untuk callback GitHub |

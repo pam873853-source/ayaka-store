@@ -113,30 +113,6 @@ class ChangePasswordIn(Strict):
         return v
 
 
-class ForgotPasswordIn(Strict):
-    email: str = Field(min_length=3, max_length=254)
-
-    @field_validator("email")
-    @classmethod
-    def _e(cls, v: str) -> str:
-        try:
-            return validate_email(v, check_deliverability=False).normalized.lower()
-        except EmailNotValidError as exc:
-            raise ValueError("Format email tidak valid") from exc
-
-
-class ResetPasswordIn(ForgotPasswordIn):
-    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
-    new_password: str = Field(min_length=8, max_length=128)
-
-    @field_validator("new_password")
-    @classmethod
-    def _p(cls, v: str) -> str:
-        if (p := password_problems(v)):
-            raise ValueError(p)
-        return v
-
-
 # ------------------------------------------------------------------ profil & setting
 class ProfileIn(Strict):
     full_name: str | None = Field(default=None, max_length=120)
