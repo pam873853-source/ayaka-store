@@ -641,6 +641,7 @@ function setActive(active, title) {
   const n = NAV.find((x) => x.id === active);
   $$(".sb-link[href]").forEach((l) => { const on = !!n && l.getAttribute("href") === n.href; l.classList.toggle("active", on); on ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
   const i = BOTTOM.findIndex((b) => b.match.includes(active)), ind = $(".bn-indicator");
+  curBn = i;
   $$(".bn-item").forEach((x, k) => x.classList.toggle("active", k === i));
   if (ind) { ind.style.opacity = i < 0 ? 0 : 1; if (i >= 0) ind.style.transform = `translateX(${i * 100}%)`; }
   $$(".topbar h1, .backbar-title").forEach((el) => (el.textContent = title));
@@ -665,18 +666,34 @@ export async function navigate(href, { push = true } = {}) {
   ["page", "shell", "title", "auth"].forEach((k) => { if (t.data[k] !== undefined) b.dataset[k] = t.data[k]; else delete b.dataset[k]; });
   document.title = t.title;
   const shell = b.dataset.shell;
+  const fromIdx = curBn;
   setActive(shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell, b.dataset.title || "");
   const main = $("#main");
   main.innerHTML = t.html; mainPlaceholder();
+  playEnter(main, fromIdx, curBn, push);
   window.scrollTo({ top: 0, behavior: "instant" });
   recordNav(); observeReveal();
   if (b.dataset.page !== "admin") track();
   try { await PAGES[b.dataset.page]?.(); } catch (e) { console.error(e); toastError(e); }
   if (seq === navSeq) observeReveal();
 }
+/** Transisi masuk halaman: langsung berjalan bersamaan dengan konten baru (tanpa menunggu animasi keluar).
+ *  Arah geser mengikuti posisi menu bawah: ke kanan = masuk dari kanan, ke kiri = dari kiri. */
+let enterTimer = 0, curBn = -1;
+function playEnter(main, from, to, push) {
+  const root = document.documentElement;
+  const dir = from >= 0 && to >= 0 && from !== to ? (to > from ? "next" : "prev") : (push ? "up" : "down");
+  main.classList.remove("pg-enter", "pg-next", "pg-prev", "pg-up", "pg-down");
+  void main.offsetWidth;                         // restart animasi bila pindah cepat berturut-turut
+  main.classList.add("pg-enter", "pg-" + dir);
+  root.classList.add("spa-enter");               // konten .reveal di layar langsung tampil, ikut animasi halaman
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter", "pg-" + dir); }, 420);
+}
 function setupSpa() {
   if (!$("#main") || !SPA[fileOf(location)]) return;
   spaReady = true;
+  curBn = $$(".bn-item").findIndex((x) => x.classList.contains("active"));
   document.documentElement.classList.add("spa");
   // Tautan internal: pindah instan. Ctrl/⌘-klik, tab baru, unduhan tetap perilaku normal.
   appDocOn("click", (e) => {
