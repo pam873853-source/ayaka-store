@@ -700,3 +700,15 @@ INSERT INTO system_settings (key, value) VALUES
   ('smm', '{"markup_percent": 0, "sync_minutes": 5, "enabled": true}'::jsonb),
   ('whatsapp_channel', '{"enabled": true, "url": "https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o", "title": "Gabung Saluran WhatsApp AYAKA STORE", "message": "Dapatkan info produk baru, promo, dan pengumuman layanan lebih cepat langsung dari WhatsApp."}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
+
+-- Kode reset password (lupa password via email Resend). Juga dibuat otomatis oleh backend bila belum ada.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash   varchar(64) NOT NULL,
+  attempts    integer NOT NULL DEFAULT 0,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_password_resets_user ON password_resets (user_id, created_at DESC);
