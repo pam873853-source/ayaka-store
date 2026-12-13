@@ -688,7 +688,7 @@ function playEnter(main, from, to, push) {
   main.classList.add("pg-enter", "pg-" + dir);
   root.classList.add("spa-enter");               // konten .reveal di layar langsung tampil, ikut animasi halaman
   clearTimeout(enterTimer);
-  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter", "pg-" + dir); }, 420);
+  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter", "pg-" + dir); }, 280);
 }
 function setupSpa() {
   if (!$("#main") || !SPA[fileOf(location)]) return;

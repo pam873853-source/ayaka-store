@@ -807,11 +807,11 @@ html.spa .reveal { transition-duration: 160ms; }
 html.spa .reveal-stagger > * { transition-delay: calc(var(--i, 0) * 15ms); }
 
 /* Transisi antar halaman (navigasi instan): fade + geser halus, mulai seketika tanpa jeda */
-#main.pg-enter { animation: pgEnter 300ms cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity; }
-#main.pg-next { --pg-x: 18px; --pg-y: 0px; }
-#main.pg-prev { --pg-x: -18px; --pg-y: 0px; }
-#main.pg-up   { --pg-x: 0px; --pg-y: 10px; }
-#main.pg-down { --pg-x: 0px; --pg-y: -10px; }
+#main.pg-enter { animation: pgEnter 200ms cubic-bezier(.2,.9,.25,1) both; will-change: transform, opacity; }
+#main.pg-next { --pg-x: 44px; --pg-y: 0px; }
+#main.pg-prev { --pg-x: -44px; --pg-y: 0px; }
+#main.pg-up   { --pg-x: 0px; --pg-y: 22px; }
+#main.pg-down { --pg-x: 0px; --pg-y: -22px; }
 @keyframes pgEnter {
   from { opacity: .001; transform: translate3d(var(--pg-x, 0), var(--pg-y, 8px), 0); }
   to   { opacity: 1; transform: none; }
