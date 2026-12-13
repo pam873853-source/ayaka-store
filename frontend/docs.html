@@ -15,7 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261213k">
+<link rel="stylesheet" href="css/style.css?v=20261213n">
+<script type="module" src="js/app.js" blocking="render"></script>
 </head>
 <body data-page="docs" data-shell="docs" data-title="Dokumentasi API">
 <div id="app"><div class="docs-layout">
@@ -143,6 +144,5 @@ try {
 }</code></pre></section>
 <section id="limit" class="card stack"><h3 class="h3">Rate limit & logging</h3><p>Setiap API key memiliki batas request per menit (default 60, dapat diatur pemilik/admin). Melebihi batas menghasilkan <code>429 RATE_LIMITED</code> dengan header <code>Retry-After</code>. Seluruh request dicatat (method, path, status, durasi) dan dapat dipantau admin.</p></section>
 </div></div></div>
-<script type="module" src="js/app.js"></script>
 </body>
 </html>

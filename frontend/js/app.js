@@ -608,22 +608,31 @@ async function boot() {
   const needAuth = document.body.dataset.auth === "required";
   recordNav();
   observeReveal();                                // konten statis (hero dll.) langsung tampil, tanpa menunggu API
-  const gate = await import("./gate.js");
-  await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
-  // Pop-up saluran WhatsApp + nomor admin: jalan langsung, tidak menunggu halaman/katalog selesai dimuat.
-  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
+  const shellName = () => shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell;
   // Render langsung memakai sesi tersimpan, validasi ke server berjalan di latar belakang.
   let cached = peekSession();
-  const fresh = loadSession(true);
   // Landing tidak perlu menunggu cek login (2 request ke server): render sebagai tamu, lalu perbarui tombol.
   const fastLanding = page === "landing" && cached === undefined;
   if (fastLanding) cached = null;
   const useCache = cached !== undefined && !(needAuth && !cached);
+  // Anti kedip: sidebar, header & menu bawah digambar SINKRON sebelum frame pertama (script ini render-blocking),
+  // jadi saat pindah menu tidak ada layar kosong/putih di antara halaman.
+  let shellDone = false;
+  if (shell && useCache) {
+    if (cached?.settings?.theme) applyTheme(cached.settings.theme);
+    renderShell(shellName(), document.body.dataset.title || ""); shellDone = true;
+    mainPlaceholder();
+  }
+  const gate = await import("./gate.js");
+  await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
+  // Pop-up saluran WhatsApp + nomor admin: jalan langsung, tidak menunggu halaman/katalog selesai dimuat.
+  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
+  const fresh = loadSession(true);
   let s = useCache ? cached : await fresh;
   if (s?.settings?.theme) applyTheme(s.settings.theme);
-  if (shell) {
+  if (shell && !shellDone) {
     if (needAuth && !s) { toLogin(); return; }
-    renderShell(shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell, document.body.dataset.title || "");
+    renderShell(shellName(), document.body.dataset.title || "");
   }
   if (useCache) fresh.then((ns) => {
     if (needAuth && !ns) return toLogin();
@@ -644,6 +653,14 @@ async function boot() {
   observeReveal();
   if (s && page !== "admin") startBalancePolling();
   (window.requestIdleCallback || setTimeout)(() => [...NAV, ...BOTTOM].forEach((n) => n.href && prefetch(n.href)));
+}
+/** Kerangka abu-abu di area konten selama modul halaman dimuat (diganti otomatis oleh isi halaman). */
+function mainPlaceholder() {
+  const m = $("#main");
+  if (!m || m.children.length) return;
+  m.innerHTML = `<div class="page-skel" aria-hidden="true"><div class="skeleton" style="height:28px;width:45%;border-radius:8px"></div>
+    <div class="page-skel-grid">${'<div class="skeleton" style="height:96px;border-radius:14px"></div>'.repeat(4)}</div>
+    <div class="skeleton" style="height:180px;border-radius:14px"></div></div>`;
 }
 function toLogin() { location.replace("login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search)); }
 

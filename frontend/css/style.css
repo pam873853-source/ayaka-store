@@ -34,7 +34,6 @@ body {
   margin: 0; font-family: var(--font); background: var(--bg); color: var(--text);
   font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; min-height: 100dvh;
   transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
-  animation: page-in 160ms var(--ease) backwards;
 }
 body.leaving { opacity: 0; transform: translateY(4px); transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -645,7 +644,12 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 
 /* ---------------------------------------------------------------- navigasi instan antar halaman (Chrome/Edge) */
 @view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
+/* Tanpa crossfade: halaman lama tetap tampil sampai halaman baru siap, lalu langsung berganti (tidak ada kedip putih). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html { background: var(--bg); }
+.page-skel { display: grid; gap: 1rem; }
+.page-skel-grid { display: grid; gap: .75rem; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 900px) { .page-skel-grid { grid-template-columns: repeat(4, 1fr); } }
 
 /* ---------------------------------------------------------------- tombol kembali */
 .backbar { display: flex; align-items: center; gap: .5rem; padding: .55rem clamp(1rem, 3vw, 2rem) 0; min-width: 0; }
