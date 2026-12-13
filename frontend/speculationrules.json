@@ -1,0 +1,51 @@
+{
+  "prerender": [
+    {
+      "source": "document",
+      "where": {
+        "and": [
+          {
+            "href_matches": "/*.html"
+          },
+          {
+            "not": {
+              "href_matches": [
+                "/admin.html",
+                "/login.html",
+                "/maintenance.html",
+                "/404.html",
+                "/chat.html"
+              ]
+            }
+          },
+          {
+            "not": {
+              "selector_matches": "[data-no-prerender], [target], [download]"
+            }
+          }
+        ]
+      },
+      "eagerness": "conservative"
+    }
+  ],
+  "prefetch": [
+    {
+      "source": "document",
+      "where": {
+        "and": [
+          {
+            "href_matches": "/*.html"
+          },
+          {
+            "not": {
+              "href_matches": [
+                "/admin.html"
+              ]
+            }
+          }
+        ]
+      },
+      "eagerness": "moderate"
+    }
+  ]
+}

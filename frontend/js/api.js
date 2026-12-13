@@ -17,7 +17,14 @@ function cookie(name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+/** Resolve saat halaman benar-benar dibuka (bukan sedang di-prerender browser). */
+export const activated = document.prerendering
+  ? new Promise((r) => document.addEventListener("prerenderingchange", () => r(), { once: true }))
+  : Promise.resolve();
+
 export async function doRefresh() {
+  // Halaman prerender tidak boleh merotasi refresh token (bisa bentrok dengan tab aktif).
+  if (document.prerendering) await activated;
   if (!refreshing) {
     refreshing = fetch(API_BASE + "/api/auth/refresh", { method: "POST", credentials: "include", headers: { Accept: "application/json" } })
       .then(async (r) => { const j = await r.json().catch(() => ({})); if (j.success) setCsrf(j.data.csrf_token); return !!j.success; })

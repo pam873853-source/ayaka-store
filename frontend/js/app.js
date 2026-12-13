@@ -1,6 +1,6 @@
 // AYAKA STORE — inti UI: ikon SVG, utilitas, tema, toast, modal, scroll reveal, transisi halaman,
 // sidebar + bottom navigation, polling maintenance, pelacakan pengunjung, dan router halaman.
-import { get, patch, post } from "./api.js";
+import { activated, get, patch, post } from "./api.js";
 import { POLL_STATUS_MS } from "./config.js";
 import { currentSession, isAdmin, loadSession, logout, peekSession } from "./auth.js";
 
@@ -492,10 +492,15 @@ function renderShell(active, title) {
     e.currentTarget.innerHTML = icon(document.documentElement.dataset.theme === "dark" ? "moon" : "sun");
   });
   // Animasi indikator bottom nav sebelum pindah halaman
-  $$(".bn-item").forEach((a) => a.addEventListener("click", () => {
+  const bnGo = (a) => {
     const ind = $(".bn-indicator"); ind.style.opacity = 1; ind.style.transform = `translateX(${a.dataset.bn * 100}%)`;
     $$(".bn-item").forEach((x) => x.classList.toggle("active", x === a));
-  }));
+  };
+  $$(".bn-item").forEach((a) => {
+    a.addEventListener("pointerdown", () => { bnGo(a); prefetch(a.getAttribute("href")); }, { passive: true });
+    a.addEventListener("pointercancel", () => { const cur = $$(".bn-item")[bActive]; if (cur) bnGo(cur); else $(".bn-indicator").style.opacity = 0; }, { passive: true });
+    a.addEventListener("click", () => bnGo(a));
+  });
   $("[data-back]")?.addEventListener("click", goBack);
   smoothScrollNavs();
   if (s) setupNotifications();
@@ -610,7 +615,7 @@ async function boot() {
   const page = document.body.dataset.page;
   const shell = document.body.dataset.shell;
   const needAuth = document.body.dataset.auth === "required";
-  recordNav();
+  activated.then(recordNav);                      // halaman prerender dicatat saat benar-benar dibuka
   observeReveal();                                // konten statis (hero dll.) langsung tampil, tanpa menunggu API
   const shellName = () => shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell;
   // Render langsung memakai sesi tersimpan, validasi ke server berjalan di latar belakang.
@@ -630,8 +635,9 @@ async function boot() {
   const gate = await import("./gate.js");
   await gate.ensureHuman();                       // instan bila sudah terverifikasi (cache tab)
   // Pop-up saluran WhatsApp + nomor admin: jalan langsung, tidak menunggu halaman/katalog selesai dimuat.
-  if (page !== "admin" && page !== "maintenance") gate.maybeWhatsappPopup();
-  const fresh = loadSession(true);
+  if (page !== "admin" && page !== "maintenance") activated.then(() => gate.maybeWhatsappPopup());
+  // Saat prerender pakai sesi tersimpan; validasi ke server dilakukan ketika halaman dibuka.
+  const fresh = useCache && document.prerendering ? activated.then(() => loadSession(true)) : loadSession(true);
   let s = useCache ? cached : await fresh;
   if (s?.settings?.theme) applyTheme(s.settings.theme);
   if (shell && !shellDone) {
@@ -650,12 +656,11 @@ async function boot() {
     if (!!ns !== !!cached || (ns && cached && ns.user.id !== cached.user.id)) return location.reload();
     if (ns) refreshBalance(ns.user.balance);
   });
-  startStatusPolling();
-  if (page !== "admin") track();
+  activated.then(() => { startStatusPolling(); if (page !== "admin") track(); });
   try { await PAGES[page]?.(); }
   catch (e) { console.error(e); toastError(e); }
   observeReveal();
-  if (s && page !== "admin") startBalancePolling();
+  if (s && page !== "admin") activated.then(() => startBalancePolling());
   (window.requestIdleCallback || setTimeout)(() => [...NAV, ...BOTTOM].forEach((n) => n.href && prefetch(n.href)));
 }
 /** Kerangka abu-abu di area konten selama modul halaman dimuat (diganti otomatis oleh isi halaman). */
