@@ -1,4 +1,4 @@
-// Halaman SMM Panel: semua layanan IndoSMM (real-time dari backend), saldo & total belanja live, pemesanan.
+// Halaman SMM Panel: semua layanan IndoSMM (real-time dari backend), pencarian, dan pemesanan.
 import { get, post } from "./api.js";
 import { currentSession } from "./auth.js";
 import { $, $$, ago, badge, dt, emptyState, esc, icon, modal, num, refreshBalance, rupiah, setLoading, showFieldErrors, toast, toastError } from "./app.js";
@@ -16,11 +16,6 @@ export async function initSmm() {
   root.innerHTML = `
     <div class="page-head reveal"><div><h2>SMM Panel</h2><p>Semua layanan media sosial dari IndoSMM, disinkronkan otomatis secara berkala.</p></div>
       <div class="row wrap"><span class="hint" data-sync-info></span></div></div>
-    ${s ? `<div class="grid-stats smm-stats reveal">
-      <div class="card stat"><span class="hint">Saldo akun</span><strong class="stat-value" data-pv-balance>—</strong><span class="faint live-dot" data-pv-at>Menghubungkan ke IndoSMM…</span></div>
-      <div class="card stat"><span class="hint">Total belanja</span><strong class="stat-value" data-pv-spent>—</strong><span class="faint" data-pv-spent-src>Langsung dari IndoSMM</span></div>
-      <div class="card stat"><span class="hint">Pesanan aktif</span><strong class="stat-value" data-pv-active>—</strong><span class="faint">Pending / In progress di IndoSMM</span></div>
-    </div>` : `<div class="card row-between wrap reveal"><span class="muted">Masuk untuk melihat saldo, total belanja, dan memesan layanan.</span><a class="btn btn-primary btn-sm" href="login.html?next=smm.html">Masuk</a></div>`}
     <div id="smm-off" class="hidden"></div>
     <section class="card stack reveal" id="smm-catalog">
       <div class="smm-filters">
@@ -50,7 +45,6 @@ export async function initSmm() {
     loadServices();
   }
   if (s) { startSummary(); loadOrders(); bindOrders(); }
-  if (s) startProviderSummary();
 }
 
 function syncInfo(st) {
