@@ -20,6 +20,7 @@ let timers = [], charts = [];
 const clearTimers = () => { timers.forEach(clearInterval); timers = []; charts.forEach((c) => c.destroy()); charts = []; };
 const every = (fn, ms) => timers.push(setInterval(() => { if (!document.hidden) fn().catch?.(() => {}); }, ms));
 const main = () => $("#main");
+let routeGen = 0; // naik setiap pindah menu admin
 
 export async function initAdmin() {
   const s = currentSession();
@@ -134,6 +135,7 @@ async function toggleMaintenance(on, message) {
 const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vCatalog("app-premium"), "game-topup": () => vCatalog("game-topup"),
   smm: vSmm, nokos: vNokos, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
 async function route() {
+  const gen = ++routeGen;
   const id = (location.hash.slice(1) || "dashboard").split("?")[0];
   const v = VIEWS[id] ? id : "dashboard";
   clearTimers();
@@ -141,6 +143,7 @@ async function route() {
   $("#a-title").textContent = MENU.find((m) => m[0] === v)[1];
   main().innerHTML = '<div class="skeleton" style="height:90px;border-radius:14px"></div><div class="skeleton" style="height:320px;border-radius:14px"></div>';
   try { await VIEWS[v](); } catch (e) {
+    if (gen !== routeGen) return; // sudah pindah menu: abaikan error dari halaman lama
     if (e.code === "PASSWORD_CHANGE_REQUIRED") return renderForceChange();
     main().innerHTML = emptyState("Gagal memuat", e.message, "alert");
   }
@@ -149,8 +152,10 @@ async function route() {
 
 /* ------------------------------------------------------------------ dashboard */
 async function vDashboard() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const load = async () => {
     const { data: d } = await get("/api/admin/overview");
+    if (g !== routeGen) return;
     main().innerHTML = head("Admin Dashboard", "Data real-time dari database — diperbarui otomatis.", `<a class="btn btn-primary" href="#orders">${icon("receipt")} Kelola transaksi</a>`) +
       `<div class="grid-kpi">${kpi("Pengunjung unik", num(d.visitors), "globe", `${num(d.visitors_today)} hari ini · ${num(d.page_views)} page view`) + kpi("Pengguna terdaftar", num(d.users), "users") +
         kpi("Total transaksi", num(d.orders_total), "receipt") + kpi("Berhasil", num(d.orders_success), "checkCircle") + kpi("Pending / proses", num(d.orders_pending), "clock") +
@@ -165,9 +170,11 @@ async function vDashboard() {
 
 /* ------------------------------------------------------------------ produk */
 async function vProducts(cat) {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const title = cat === "app-premium" ? "App Premium" : cat === "game-topup" ? "Game Top Up" : "Manage Products";
   const load = async () => {
     const { data } = await get("/api/admin/products" + (cat ? `?category=${cat}` : ""));
+    if (g !== routeGen) return;
     main().innerHTML = head(title, "Kelola produk, status, logo, paket, dan harga.",
       `<button class="btn btn-primary" data-new>${icon("plus")} Produk baru</button>`) +
       `<div class="notice">${icon("info")}<span>Cara membuka produk COMING SOON: klik <strong>Harga</strong> → tambah paket beserta harganya${cat === "game-topup" ? " (mis. 86 Diamonds — Rp20.000)" : " (mis. 1 Bulan — Rp25.000) dan isi stok bila \"Lacak stok\" aktif"} → klik <strong>Buka</strong>. Klik <strong>Coming Soon</strong> untuk menutupnya lagi. Produk tidak bisa dibuka tanpa harga.</span></div>
@@ -279,6 +286,7 @@ function accountsModal(p, k, onChange) {
 }
 
 async function vCatalog(cat) {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const isApp = cat === "app-premium";
   const title = isApp ? "App Premium" : "Game Top Up";
   const openForms = new Set();
@@ -386,6 +394,7 @@ async function vCatalog(cat) {
   const load = async (force) => {
     if (!force && isBusy()) return;
     const r = await get(`/api/admin/products?category=${cat}`); data = r.data;
+    if (g !== routeGen) return;
     if (!force && isBusy()) return;
     const y = scrollY; render(); scrollTo(0, y);
   };
@@ -480,6 +489,7 @@ function productModal(p, reload, cat, focusPkg = false) {
 
 /* ------------------------------------------------------------------ restock */
 async function vRestock() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const [{ data: prods }, { data: moves }] = await Promise.all([get("/api/admin/products"), get("/api/admin/stock/movements?limit=50")]);
   const tracked = prods.filter((p) => p.track_stock && p.packages.length);
   main().innerHTML = head("Restock", "Setiap perubahan stok tercatat di stock_movements (produk, jumlah, waktu, admin, catatan). Diperbarui otomatis.", `<a class="btn" href="#app-premium">${icon("app")} Restock cepat App Premium</a>`) +
@@ -508,12 +518,14 @@ let restockTimer = null;
 
 /* ------------------------------------------------------------------ transaksi */
 async function vOrders() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   let status = "", q = "", page = 1;
   main().innerHTML = head("Transactions", "Konfirmasi, proses, atau gagalkan pesanan. Pesanan gagal/batal otomatis mengembalikan saldo & stok.") +
     `<section class="card stack"><div class="row-between wrap"><div class="chips" id="oc">${["", "PENDING", "PROCESSING", "SUCCESS", "FAILED", "CANCELLED"].map((s) => `<button class="chip" data-s="${s}" aria-pressed="${s === status}">${s || "Semua"}</button>`).join("")}</div>
       <input class="input" id="oq" placeholder="Cari no. pesanan / username" style="max-width:280px" maxlength="80"></div><div id="ol"></div><div class="row-between" id="op"></div></section>`;
   const load = async () => {
     const r = await get(`/api/admin/orders?page=${page}&per_page=20${status ? "&status=" + status : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`);
+    if (g !== routeGen || !$("#ol")) return;
     $("#ol").innerHTML = r.data.length ? table(["No.", "Pelanggan", "Produk / paket", "Sumber", "Status", "#Total", "Waktu", ""], r.data.map((o) => `<tr><td class="mono">${esc(o.order_number)}</td><td>@${esc(o.user.username)}</td><td>${esc(o.product.name)}<br><small class="faint">${esc(o.items[0]?.package_name || "")} × ${num(o.items[0]?.quantity)}</small></td><td>${esc(o.source)}</td><td>${badge(o.status)}${o.payment_method === "QRIS" && o.payment_status !== "PAID" ? '<br><small class="faint">QRIS belum dibayar</small>' : ""}</td><td class="num">${rupiah(o.total_amount)}</td><td>${dt(o.created_at)}</td><td><button class="btn btn-sm" data-o="${esc(o.id)}">Kelola</button></td></tr>`)) : emptyState("Tidak ada transaksi", "", "receipt");
     const pages = Math.max(1, Math.ceil((r.meta.total || 0) / 20));
     $("#op").innerHTML = `<span class="hint">${num(r.meta.total)} transaksi · halaman ${page}/${pages}</span><div class="row"><button class="btn btn-sm" data-pg="-1" ${page <= 1 ? "disabled" : ""}>${icon("chevronLeft")}</button><button class="btn btn-sm" data-pg="1" ${page >= pages ? "disabled" : ""}>${icon("chevronRight")}</button></div>`;
@@ -578,10 +590,12 @@ async function orderModal(id, reload) {
 
 /* ------------------------------------------------------------------ pengguna */
 async function vUsers() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   let q = "", page = 1;
   main().innerHTML = head("Users", "Kelola akun, peran, dan saldo pelanggan.") + `<section class="card stack"><input class="input" id="uq" placeholder="Cari username / email" style="max-width:320px"><div id="ul"></div><div class="row-between" id="up"></div></section>`;
   const load = async () => {
     const r = await get(`/api/admin/users?page=${page}&per_page=25${q ? "&q=" + encodeURIComponent(q) : ""}`);
+    if (g !== routeGen) return;
     $("#ul").innerHTML = r.data.length ? table(["Pengguna", "Email", "Peran", "#Saldo", "#Pesanan", "Status", "Login terakhir", ""], r.data.map((u) => `<tr><td><span class="row">${avatar(u)}<span><strong>${esc(u.full_name || u.username)}</strong><br><small class="faint">@${esc(u.username)}</small></span></span></td><td>${esc(u.email)}</td><td>${u.roles.map((x) => `<span class="badge plain">${esc(x)}</span>`).join(" ")}</td><td class="num">${rupiah(u.balance)}</td><td class="num">${num(u.orders)}</td><td>${statusBadge(u.is_active)}</td><td>${u.last_login_at ? ago(u.last_login_at) : "-"}</td><td><button class="btn btn-sm" data-u="${esc(u.id)}">Kelola</button></td></tr>`)) : emptyState("Tidak ada pengguna", "", "users");
     const pages = Math.max(1, Math.ceil((r.meta.total || 0) / 25));
     $("#up").innerHTML = `<span class="hint">${num(r.meta.total)} pengguna</span><div class="row"><button class="btn btn-sm" data-pg="-1" ${page <= 1 ? "disabled" : ""}>${icon("chevronLeft")}</button><button class="btn btn-sm" data-pg="1" ${page >= pages ? "disabled" : ""}>${icon("chevronRight")}</button></div>`;
@@ -610,7 +624,9 @@ async function userModal(u, reload) {
 
 /* ------------------------------------------------------------------ provider SMM */
 async function vSmm() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const { data: d } = await get("/api/admin/smm");
+  if (g !== routeGen) return;
   const st = d.settings || {};
   main().innerHTML = head("SMM Provider · IndoSMM", "Semua layanan IndoSMM disinkronkan otomatis ke database dan tampil di halaman SMM Panel pelanggan.",
     `<button class="btn" data-legacy>Provider lain</button><button class="btn btn-primary" data-sync-now ${d.configured ? "" : "disabled"}>${icon("refresh")} Sinkron sekarang</button>`) +
@@ -641,7 +657,9 @@ async function vSmm() {
 }
 /* ------------------------------------------------------------------ Nokos (REXYZ) */
 async function vNokos() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const { data: d } = await get("/api/admin/nokos");
+  if (g !== routeGen) return;
   const st = d.settings || {};
   const srv = st.servers || [1, 2];
   main().innerHTML = head("Nokos · REXYZ", "Nomor virtual OTP. Negara, layanan, harga, dan nomor diambil real-time dari REXYZ.") +
@@ -669,7 +687,9 @@ async function vNokos() {
 const kpiBox = (label, value, sub = "") => `<div class="card kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-value" style="font-size:1.2rem">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
 
 async function vProviders() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const { data } = await get("/api/admin/providers");
+  if (g !== routeGen) return;
   main().innerHTML = head("SMM Provider", "Hubungkan provider SMM melalui REST API (format API v2 standar). API key disimpan di environment variable, tidak pernah di database atau ditampilkan.",
     `<button class="btn btn-primary" data-np>${icon("plus")} Tambah provider</button>`) +
     `<div class="notice">${icon("info")}<span>Isi nama environment variable (mis. <span class="mono">SMM_PROVIDER_KEY</span>) lalu set nilainya di Vercel → Settings → Environment Variables. Status "Credential" menunjukkan apakah variable tersebut sudah terpasang di server.</span></div>
@@ -700,6 +720,7 @@ async function vProviders() {
 
 /* ------------------------------------------------------------------ statistik */
 async function vStats() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   let range = "7d";
   main().innerHTML = head("Statistics", "Seluruh angka dihitung langsung dari database. Pendapatan hanya dari transaksi SUCCESS.",
     `<div class="segmented" role="group">${["24h", "7d", "30d"].map((r) => `<button data-r="${r}" aria-pressed="${r === range}">${{ "24h": "24 jam", "7d": "7 hari", "30d": "30 hari" }[r]}</button>`).join("")}</div>`) +
@@ -709,6 +730,7 @@ async function vStats() {
   const Chart = await loadChartJs().catch(() => null);
   const load = async (rebuild) => {
     const { data } = await get(`/api/admin/stats?range=${range}`); const o = data.overview, S = data.series;
+    if (g !== routeGen) return;
     $("#sk").innerHTML = kpi("Pengunjung", num(o.visitors), "globe", `${num(o.visitors_today)} hari ini`) + kpi("Pengguna", num(o.users), "users") + kpi("Transaksi", num(o.orders_total), "receipt") + kpi("Berhasil", num(o.orders_success), "checkCircle") + kpi("Pending", num(o.orders_pending), "clock") + kpi("Gagal", num(o.orders_failed), "xCircle") + kpi("Pendapatan", rupiah(o.revenue), "wallet") + kpi("Produk tersedia", num(o.products_available), "package") + kpi("Total stok", num(o.stock_total), "layers");
     $("#top").innerHTML = data.top_products.length ? table(["Produk", "#Terjual", "#Pendapatan"], data.top_products.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${num(p.orders)}</td><td class="num">${rupiah(p.revenue)}</td></tr>`)) : emptyState("Belum ada penjualan", "", "chart");
     if (!Chart) return;
@@ -724,8 +746,10 @@ async function vStats() {
 
 /* ------------------------------------------------------------------ maintenance */
 async function vMaintenance() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const render = async () => {
     const { data: m } = await get("/api/admin/maintenance");
+    if (g !== routeGen) return;
     const editing = document.activeElement?.id === "mt-msg";
     const msgVal = editing ? $("#mt-msg").value : (m.message || "");
     main().innerHTML = head("Maintenance", "Tombol di bawah (dan di bagian atas setiap halaman admin) langsung berlaku tanpa perlu menyimpan. Pelanggan dialihkan otomatis dalam beberapa detik.") +
@@ -756,6 +780,7 @@ async function vMaintenance() {
 
 /* ------------------------------------------------------------------ API management */
 async function vApi() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const [{ data: keys }, { data: usage }] = await Promise.all([get("/api/admin/api-keys"), get("/api/admin/api-usage?limit=50")]);
   main().innerHTML = head("API Management", "Seluruh API key pengguna (hanya prefix yang terlihat; key disimpan sebagai hash SHA-256).", `<a class="btn" href="docs.html">${icon("file")} Dokumentasi</a>`) +
     `<section class="card stack"><h3 class="h3">API key</h3>${keys.length ? table(["Pemilik", "Nama", "Prefix", "Scope", "Status", "#Req 24j", "Limit/mnt", "Terakhir dipakai", ""], keys.map((k) => `<tr><td>@${esc(k.owner.username)}</td><td>${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td style="white-space:normal;max-width:200px">${k.scopes.map((s) => `<span class="badge plain">${esc(s)}</span>`).join(" ")}</td><td>${statusBadge(k.status === "ACTIVE", "ACTIVE", k.status)}</td><td class="num">${num(k.requests_24h)}</td>
@@ -767,6 +792,7 @@ async function vApi() {
 
 /* ------------------------------------------------------------------ pengaturan & audit */
 async function vSettings() {
+  const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const [{ data: s }, { data: logs }] = await Promise.all([get("/api/admin/settings"), get("/api/admin/logs?limit=50")]);
   main().innerHTML = head("Settings", "Pengaturan toko, keamanan akun admin, dan audit log.") +
     `<div class="grid grid-2"><section class="card stack"><h3 class="h3">Informasi toko</h3><form id="sf" class="form-grid"><div class="field"><label>Nama toko</label><input class="input" name="name" maxlength="80" value="${esc(s.store?.name || "AYAKA STORE")}"></div>
