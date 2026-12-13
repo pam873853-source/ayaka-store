@@ -801,3 +801,7 @@ html { background: var(--bg); }
 .qty-stepper .qty-btn:disabled { opacity: .4; cursor: not-allowed; }
 .qty-stepper .qty-input { height: 46px; text-align: center; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .qty-stepper .qty-input::-webkit-outer-spin-button, .qty-stepper .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Navigasi instan: animasi muncul konten dipersingkat agar halaman terasa langsung tampil */
+html.spa .reveal { transition-duration: 160ms; }
+html.spa .reveal-stagger > * { transition-delay: calc(var(--i, 0) * 15ms); }

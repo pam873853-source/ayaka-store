@@ -4,6 +4,10 @@ import { activated, get, patch, post } from "./api.js";
 import { POLL_STATUS_MS } from "./config.js";
 import { currentSession, isAdmin, loadSession, logout, peekSession } from "./auth.js";
 
+// Fungsi asli (sebelum dipantau router) untuk timer & listener tingkat aplikasi.
+const appInterval = window.setInterval.bind(window), appClearInterval = window.clearInterval.bind(window);
+const appDocOn = document.addEventListener.bind(document);
+
 /* ------------------------------------------------------------------ ikon SVG (stroke, 24px) */
 const P = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
@@ -363,10 +367,10 @@ export function goBack() {
   let fromPrev = false;
   try { const r = document.referrer && new URL(document.referrer); fromPrev = !!r && r.origin === location.origin && (r.pathname.split("/").pop() + r.search) === (prev || "").split("#")[0]; } catch {}
   const samePage = prev && prev.split("#")[0] === here().split("#")[0];   // mis. menu admin berbasis hash
-  if (prev && (fromPrev || samePage) && history.length > 1) { history.back(); return; }
-  if (prev) { st.splice(-2, 2); saveStack(st); location.href = prev; return; }
+  if (prev && (fromPrev || samePage || spaFrom === prev) && history.length > 1) { history.back(); return; }
+  if (prev) { st.splice(-2, 2); saveStack(st); navigate(prev); return; }
   const page = document.body.dataset.page;
-  location.href = (PARENT[page] || (() => (page === "dashboard" ? "index.html" : "dashboard.html")))();
+  navigate((PARENT[page] || (() => (page === "dashboard" ? "index.html" : "dashboard.html")))());
 }
 addEventListener("hashchange", () => recordNav());
 addEventListener("pageshow", (e) => { if (e.persisted) { document.body.classList.remove("leaving"); recordNav(); } });
@@ -392,8 +396,8 @@ async function pollStatus() {
 window.addEventListener("ayaka:maintenance", () => { if (!isAdmin() && document.body.dataset.page !== "admin") location.replace("maintenance.html"); });
 function startStatusPolling() {
   pollStatus();
-  let t = setInterval(pollStatus, POLL_STATUS_MS);
-  document.addEventListener("visibilitychange", () => { clearInterval(t); if (!document.hidden) { pollStatus(); t = setInterval(pollStatus, POLL_STATUS_MS); } });
+  let t = appInterval(pollStatus, POLL_STATUS_MS);
+  appDocOn("visibilitychange", () => { appClearInterval(t); if (!document.hidden) { pollStatus(); t = appInterval(pollStatus, POLL_STATUS_MS); } });
 }
 
 function track() {
@@ -588,9 +592,108 @@ async function setupNotifications() {
   });
   btn.addEventListener("click", (e) => { e.stopPropagation(); panel.classList.toggle("open"); });
   document.addEventListener("click", (e) => { if (!panel.contains(e.target)) panel.classList.remove("open"); });
-  setInterval(load, 30000);
+  appInterval(load, 30000);
 }
 export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.textContent = rupiah(v))); }
+
+
+/* ------------------------------------------------------------------ navigasi instan (tanpa reload) */
+// Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
+const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
+  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "docs.html": 1 };
+const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js" };
+const tpl = new Map();          // nama file -> Promise<{title, data, html}>
+let spaFrom = null, spaReady = false, navSeq = 0;
+const scope = { timers: new Set(), listeners: [] };
+const fileOf = (u) => u.pathname.split("/").pop() || "index.html";
+function spaUrl(href) {
+  try { const u = new URL(href, location.href); return u.origin === location.origin && SPA[fileOf(u)] ? u : null; } catch { return null; }
+}
+function loadTpl(file) {
+  if (!tpl.has(file)) tpl.set(file, fetch(file, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((h) => {
+    const d = new DOMParser().parseFromString(h, "text/html");
+    return { title: d.title, data: { ...d.body.dataset }, html: d.getElementById("app")?.innerHTML || "" };
+  }).catch((e) => { tpl.delete(file); throw e; }));
+  return tpl.get(file);
+}
+function warm(href) {
+  const u = spaUrl(href); if (!u) return;
+  loadTpl(fileOf(u)).catch(() => {});
+  const pg = fileOf(u).replace(".html", ""); import(MOD[pg] || "./pages.js").catch(() => {});
+}
+/** Pantau timer & listener global yang dibuat halaman agar bisa dibersihkan saat pindah halaman. */
+function installScope() {
+  const si = window.setInterval, ci = window.clearInterval, won = window.addEventListener, don = document.addEventListener;
+  window.setInterval = function (...a) { const id = si.apply(window, a); scope.timers.add(id); return id; };
+  window.clearInterval = function (id) { scope.timers.delete(id); return ci.call(window, id); };
+  window.addEventListener = function (t, f, o) { scope.listeners.push([window, t, f, o]); return won.call(window, t, f, o); };
+  document.addEventListener = function (t, f, o) { scope.listeners.push([document, t, f, o]); return don.call(document, t, f, o); };
+}
+function cleanupPage() {
+  scope.timers.forEach((id) => appClearInterval(id)); scope.timers.clear();
+  scope.listeners.splice(0).forEach(([el, t, f, o]) => el.removeEventListener(t, f, o));
+  $$(".modal-backdrop").forEach((m) => m.remove());
+  $("[data-notif-panel]")?.classList.remove("open");
+  $(".shell")?.classList.remove("sb-open"); document.documentElement.classList.remove("sb-lock", "modal-lock");
+  try { if (window.Chart?.instances) Object.values(window.Chart.instances).forEach((c) => c.destroy()); } catch {}
+}
+function setActive(active, title) {
+  const n = NAV.find((x) => x.id === active);
+  $$(".sb-link[href]").forEach((l) => { const on = !!n && l.getAttribute("href") === n.href; l.classList.toggle("active", on); on ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"); });
+  const i = BOTTOM.findIndex((b) => b.match.includes(active)), ind = $(".bn-indicator");
+  $$(".bn-item").forEach((x, k) => x.classList.toggle("active", k === i));
+  if (ind) { ind.style.opacity = i < 0 ? 0 : 1; if (i >= 0) ind.style.transform = `translateX(${i * 100}%)`; }
+  $$(".topbar h1, .backbar-title").forEach((el) => (el.textContent = title));
+}
+export async function navigate(href, { push = true } = {}) {
+  const u = spaUrl(href);
+  if (!u || !spaReady || !$("#main")) { location.href = href; return; }
+  const file = fileOf(u), seq = ++navSeq;
+  const cached = tpl.get(file);
+  let t = null;
+  // Tampilkan seketika: bila template belum ada, kosongkan konten dengan kerangka dulu, isi menyusul.
+  const p = loadTpl(file);
+  cleanupPage();
+  if (!cached) { $("#main").innerHTML = ""; mainPlaceholder(); }
+  try { t = await p; } catch { location.href = u.href; return; }
+  if (seq !== navSeq) return;
+  if (t.data.auth === "required" && !currentSession()) { location.href = u.href; return; }
+  const prev = here();
+  if (push) history.pushState({ spa: 1 }, "", u.pathname.split("/").pop() + u.search + u.hash);
+  spaFrom = prev;
+  const b = document.body;
+  ["page", "shell", "title", "auth"].forEach((k) => { if (t.data[k] !== undefined) b.dataset[k] = t.data[k]; else delete b.dataset[k]; });
+  document.title = t.title;
+  const shell = b.dataset.shell;
+  setActive(shell === "catalog" ? (new URLSearchParams(location.search).get("category") || "products") : shell, b.dataset.title || "");
+  const main = $("#main");
+  main.innerHTML = t.html; mainPlaceholder();
+  window.scrollTo({ top: 0, behavior: "instant" });
+  recordNav(); observeReveal();
+  if (b.dataset.page !== "admin") track();
+  try { await PAGES[b.dataset.page]?.(); } catch (e) { console.error(e); toastError(e); }
+  if (seq === navSeq) observeReveal();
+}
+function setupSpa() {
+  if (!$("#main") || !SPA[fileOf(location)]) return;
+  spaReady = true;
+  document.documentElement.classList.add("spa");
+  // Tautan internal: pindah instan. Ctrl/⌘-klik, tab baru, unduhan tetap perilaku normal.
+  appDocOn("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest?.("a[href]"); if (!a || a.target || a.hasAttribute("download") || a.dataset.noSpa !== undefined) return;
+    const href = a.getAttribute("href"); if (!href || href.startsWith("#")) return;
+    const u = spaUrl(href); if (!u) return;
+    e.preventDefault();
+    if (u.href === location.href) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    navigate(u.href);
+  });
+  appDocOn("pointerdown", (e) => { const a = e.target.closest?.("a[href]"); if (a) warm(a.getAttribute("href")); }, { passive: true });
+  addEventListener("popstate", () => { if (spaUrl(location.href)) navigate(location.href, { push: false }); else location.reload(); });
+  // Template & modul halaman di menu bawah disiapkan saat browser senggang → pindah menu langsung tampil.
+  (window.requestIdleCallback || setTimeout)(() => BOTTOM.forEach((n) => warm(n.href)));
+  installScope();
+}
 
 /* ------------------------------------------------------------------ boot */
 const PAGES = {
@@ -657,6 +760,7 @@ async function boot() {
     if (ns) refreshBalance(ns.user.balance);
   });
   activated.then(() => { startStatusPolling(); if (page !== "admin") track(); });
+  if (shell) setupSpa();                           // pasang sebelum init halaman agar timer/listener halaman pertama ikut terpantau
   try { await PAGES[page]?.(); }
   catch (e) { console.error(e); toastError(e); }
   observeReveal();
@@ -681,8 +785,8 @@ export function startBalancePolling(ms = 15000) {
     if (document.hidden) return;
     try { const { data } = await get("/api/me/balance"); refreshBalance(data.balance); window.dispatchEvent(new CustomEvent("ayaka:balance", { detail: data })); } catch {}
   };
-  balTimer = setInterval(tick, ms);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+  balTimer = appInterval(tick, ms);
+  appDocOn("visibilitychange", () => { if (!document.hidden) tick(); });
 }
 
 export function loadChartJs() {
