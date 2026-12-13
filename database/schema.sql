@@ -599,7 +599,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO product_categories (slug, name, description, sort_order) VALUES
   ('app-premium', 'App Premium', 'Akun dan langganan aplikasi premium', 1),
   ('game-topup',  'Game Top Up', 'Top up mata uang dan item game', 2),
-  ('smm-panel',   'SMM Panel',   'Layanan media sosial melalui provider SMM', 3)
+  ('smm-panel',   'SMM Panel',   'Layanan media sosial melalui provider SMM', 3),
+  ('nokos',       'Nokos',       'Nomor virtual untuk menerima OTP', 4)
 ON CONFLICT (slug) DO NOTHING;
 
 -- App Premium (Alight Motion AVAILABLE, sisanya COMING_SOON)
@@ -654,6 +655,18 @@ ON CONFLICT (slug) DO NOTHING;
 -- Versi lama membuat produk SMM per platform (Coming Soon) — dinonaktifkan karena digantikan katalog IndoSMM
 UPDATE products SET status = 'DISABLED'
 WHERE slug IN ('smm-instagram','smm-tiktok','smm-youtube','smm-facebook','smm-telegram') AND status = 'COMING_SOON';
+
+-- Nokos: satu produk induk; negara, layanan, harga & nomor diambil real-time dari REXYZ (REXYZ_API_KEY).
+INSERT INTO products (category_id, slug, name, short_desc, description, logo_url, status, track_stock, fulfillment, input_fields, sort_order)
+SELECT c.id, 'nokos-rexyz', 'Nokos (Nomor Virtual OTP)', 'Nomor virtual untuk OTP WhatsApp, Telegram, Google, TikTok, dan lainnya',
+       'Beli nomor virtual dari berbagai negara dan terima kode OTP secara otomatis.',
+       NULL, 'AVAILABLE', false, 'PROVIDER', '[]'::jsonb, 0
+FROM product_categories c WHERE c.slug = 'nokos'
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO providers (name, adapter, api_url, api_key_env, is_active)
+VALUES ('REXYZ', 'rexyz_v1', 'https://rexyzotpid.com/api/v1', 'REXYZ_API_KEY', true)
+ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO providers (name, adapter, api_url, api_key_env, is_active)
 VALUES ('IndoSMM', 'smm_v2', 'https://indosmm.id/api/v2', 'INDOSMM_API_KEY', true)

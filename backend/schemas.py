@@ -74,6 +74,26 @@ class SmmSettingsIn(Strict):
     enabled: bool | None = None
 
 
+class NokosOrderIn(Strict):
+    server: int = Field(1, ge=1, le=2)
+    country_id: str = Field(min_length=1, max_length=64)
+    service_id: str = Field(min_length=1, max_length=64)
+    product_id: str = Field(min_length=1, max_length=64)
+    operator_id: str | None = Field(None, max_length=64)
+    expected_price: float | None = Field(None, ge=0)
+    idempotency_key: str | None = Field(None, max_length=80)
+
+
+class NokosActionIn(Strict):
+    action: Literal["cancel", "finish", "resend"]
+
+
+class NokosSettingsIn(Strict):
+    markup_percent: float | None = Field(None, ge=0, le=1000)
+    enabled: bool | None = None
+    servers: list[Literal[1, 2]] | None = Field(None, min_length=1, max_length=2)
+
+
 class WhatsappSettingsIn(Strict):
     enabled: bool | None = None
     url: str | None = Field(None, max_length=300, pattern=r"^https://(www\.)?(whatsapp\.com|chat\.whatsapp\.com|wa\.me)/.+")

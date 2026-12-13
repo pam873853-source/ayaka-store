@@ -7,7 +7,7 @@ import { goBack, $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, dt
 
 const MENU = [
   ["dashboard", "Admin Dashboard", "dashboard"], ["products", "Manage Products", "package"], ["app-premium", "App Premium", "app"],
-  ["game-topup", "Game Top Up", "game"], ["smm", "SMM Provider", "smm"], ["restock", "Restock", "layers"],
+  ["game-topup", "Game Top Up", "game"], ["smm", "SMM Provider", "smm"], ["nokos", "Nokos · REXYZ", "phone"], ["restock", "Restock", "layers"],
   ["orders", "Transactions", "receipt"], ["users", "Users", "users"], ["stats", "Statistics", "chart"],
   ["maintenance", "Maintenance", "wrench"], ["api", "API Management", "key"], ["settings", "Settings", "settings"],
 ];
@@ -132,7 +132,7 @@ async function toggleMaintenance(on, message) {
   } catch (err) { mtBusy = false; if (mtState) applyMaintenanceUI(mtState); toastError(err); }
 }
 const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vCatalog("app-premium"), "game-topup": () => vCatalog("game-topup"),
-  smm: vSmm, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
+  smm: vSmm, nokos: vNokos, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
 async function route() {
   const id = (location.hash.slice(1) || "dashboard").split("?")[0];
   const v = VIEWS[id] ? id : "dashboard";
@@ -638,6 +638,33 @@ async function vSmm() {
   $("#smf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target;
     try { await patch("/api/admin/smm", { markup_percent: Number(f.markup_percent.value || 0), sync_minutes: Number(f.sync_minutes.value || 5), enabled: f.enabled.checked });
       toast("Pengaturan SMM disimpan", "", "success"); } catch (err) { toastError(err); } });
+}
+/* ------------------------------------------------------------------ Nokos (REXYZ) */
+async function vNokos() {
+  const { data: d } = await get("/api/admin/nokos");
+  const st = d.settings || {};
+  const srv = st.servers || [1, 2];
+  main().innerHTML = head("Nokos · REXYZ", "Nomor virtual OTP. Negara, layanan, harga, dan nomor diambil real-time dari REXYZ.") +
+    (d.configured ? "" : `<div class="notice">${icon("info")}<span>Integrasi belum aktif. Set environment variable <span class="mono">${esc(d.key_env)}</span> di Vercel → Settings → Environment Variables lalu redeploy.</span></div>`) +
+    `<div class="grid-kpi">
+      ${kpiBox("Status", d.configured ? (st.enabled !== false ? "Aktif" : "Dinonaktifkan") : "Belum dikonfigurasi")}
+      ${kpiBox("Saldo REXYZ (live)", d.balance !== null && d.balance !== undefined ? rupiah(d.balance) : d.balance_error ? "Gagal" : "—", d.balance_error ? esc(d.balance_error) : "")}
+      ${kpiBox("Markup", `${esc(st.markup_percent ?? 0)}%`)}
+    </div>
+    <div class="grid grid-2"><section class="card stack"><h3 class="h3">Pengaturan</h3>
+      <form id="nkf" class="form-grid" novalidate>
+        <div class="field"><label for="nmk">Markup harga (%)</label><input class="input" id="nmk" name="markup_percent" type="number" min="0" max="1000" step="0.1" value="${esc(st.markup_percent ?? 0)}"><div class="hint">Harga jual = harga API REXYZ × (1 + markup), dibulatkan ke atas.</div></div>
+        <label class="row" style="gap:.5rem"><input type="checkbox" name="s1" ${srv.includes(1) ? "checked" : ""}> Server 1</label>
+        <label class="row" style="gap:.5rem"><input type="checkbox" name="s2" ${srv.includes(2) ? "checked" : ""}> Server 2</label>
+        <label class="row" style="gap:.5rem"><input type="checkbox" name="enabled" ${st.enabled !== false ? "checked" : ""}> Pembelian nokos aktif untuk pelanggan</label>
+        <button class="btn btn-primary" type="submit" style="justify-self:start">Simpan</button></form></section>
+    <section class="card stack"><h3 class="h3">Koneksi</h3><dl class="kv"><dt>API URL</dt><dd class="mono">${esc(d.api_url || "")}</dd><dt>Env API key</dt><dd class="mono">${esc(d.key_env)} · ${d.configured ? "terpasang" : "belum diisi"}</dd></dl>
+      <p class="hint">API key tidak pernah disimpan di database maupun dikirim ke browser.</p></section></div>`;
+  $("#nkf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target;
+    const servers = [f.s1.checked && 1, f.s2.checked && 2].filter(Boolean);
+    if (!servers.length) { toast("Pilih minimal satu server", "", "error"); return; }
+    try { await patch("/api/admin/nokos", { markup_percent: Number(f.markup_percent.value || 0), servers, enabled: f.enabled.checked });
+      toast("Pengaturan nokos disimpan", "", "success"); vNokos(); } catch (err) { toastError(err); } });
 }
 const kpiBox = (label, value, sub = "") => `<div class="card kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-value" style="font-size:1.2rem">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
 

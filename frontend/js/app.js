@@ -356,7 +356,7 @@ export function recordNav() {
 const PARENT = {
   product: () => { const c = new URLSearchParams(location.search).get("category"); return c ? `products.html?category=${encodeURIComponent(c)}` : "products.html"; },
   products: () => (new URLSearchParams(location.search).get("category") ? "products.html" : "dashboard.html"),
-  smm: () => "products.html", topup: () => "transactions.html", settings: () => "profile.html",
+  smm: () => "products.html", nokos: () => "products.html", topup: () => "transactions.html", settings: () => "profile.html",
   docs: () => "settings.html", chat: () => "dashboard.html",
   admin: () => ((location.hash.slice(1) || "dashboard").split("?")[0] !== "dashboard" ? "admin.html#dashboard" : "dashboard.html"),
 };
@@ -419,6 +419,7 @@ export const NAV = [
   { id: "app-premium", label: "App Premium", icon: "app", href: "products.html?category=app-premium" },
   { id: "game-topup", label: "Game Top Up", icon: "game", href: "products.html?category=game-topup" },
   { id: "smm-panel", label: "SMM Panel", icon: "smm", href: "smm.html" },
+  { id: "nokos", label: "Nokos", icon: "phone", href: "nokos.html", badge: "Baru" },
   { group: "Akun" },
   { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Soon" },
   { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
@@ -428,7 +429,7 @@ export const NAV = [
 ];
 const BOTTOM = [
   { id: "home", label: "Home", icon: "home", href: "dashboard.html", match: ["home", "dashboard"] },
-  { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "smm", "product"] },
+  { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "smm", "nokos", "product"] },
   { id: "transactions", label: "Transaksi", icon: "receipt", href: "transactions.html", match: ["transactions", "topup"] },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html", match: ["statistics"] },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html", match: ["profile", "settings"] },
@@ -600,8 +601,8 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 /* ------------------------------------------------------------------ navigasi instan (tanpa reload) */
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
-  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "docs.html": 1 };
-const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js" };
+  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1 };
+const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js", nokos: "./nokos.js" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -728,6 +729,7 @@ const PAGES = {
   docs: () => import("./pages.js").then((m) => m.initDocs()),
   maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
   smm: () => import("./smm.js").then((m) => m.initSmm()),
+  nokos: () => import("./nokos.js").then((m) => m.initNokos()),
   admin: () => import("./admin.js").then((m) => m.initAdmin()),
 };
 

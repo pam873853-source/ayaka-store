@@ -5,13 +5,13 @@ import { currentSession, loadSession } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
          setLoading, showFieldErrors, skeletonCards, toast, toastError, dt, linkify, copyText, qrisPaymentModal } from "./app.js";
 
-const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm" };
+const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm", nokos: "phone" };
 
 export function productCard(p) {
   const soon = p.status !== "AVAILABLE";
-  const price = p.price_from !== null && p.price_from !== undefined ? `<span class="p-price">${p.category.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>` : `<span class="faint">${soon ? "Segera hadir" : "Harga belum diatur"}</span>`;
+  const price = p.price_from !== null && p.price_from !== undefined ? `<span class="p-price">${p.category.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>` : `<span class="faint">${soon ? "Segera hadir" : p.slug === "nokos-rexyz" ? "Harga real-time" : "Harga belum diatur"}</span>`;
   const stock = p.track_stock ? (p.status === "AVAILABLE" ? `Stok: ${p.stock_total ?? 0}` : "") : (p.status === "AVAILABLE" ? "Proses cepat" : "");
-  return `<a class="card card-hover p-card ${soon ? "is-soon" : ""}" href="${p.slug === "smm-indosmm" ? "smm.html" : "product.html?slug=" + encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
+  return `<a class="card card-hover p-card ${soon ? "is-soon" : ""}" href="${p.slug === "smm-indosmm" ? "smm.html" : p.slug === "nokos-rexyz" ? "nokos.html" : "product.html?slug=" + encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
     <div class="p-top">${logo(p)}${badge(p.status)}</div>
     <div class="stack-sm"><h3>${esc(p.name)}</h3><p class="p-desc">${esc(p.short_desc || "")}</p></div>
     <div class="p-meta"><div class="stack-sm" style="gap:.1rem">${price}<span>${esc(stock)}</span></div><span class="row" style="gap:.3rem">${soon ? "Detail" : "Beli"} ${icon("arrowRight", "").replace("<svg", '<svg width="16" height="16"')}</span></div>
@@ -78,11 +78,13 @@ export async function initProducts() {
   const titles = { all: ["Semua Produk", "Layanan digital AYAKA STORE dengan status real-time."],
     "app-premium": ["App Premium", "Akun & langganan aplikasi premium. Status dan stok diperbarui langsung dari database."],
     "game-topup": ["Game Top Up", "Top up game favorit. Layanan akan aktif setelah dibuka admin."],
-    "smm-panel": ["SMM Panel", "Layanan media sosial terhubung ke provider melalui REST API."] };
+    "smm-panel": ["SMM Panel", "Layanan media sosial terhubung ke provider melalui REST API."],
+    nokos: ["Nokos", "Nomor virtual untuk menerima OTP dari berbagai aplikasi dan negara."] };
 
   // Pencarian: tidak peka huruf besar/aksen/spasi, semua kata harus cocok, dan ikut mencari nama/slug kategori.
   const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const hay = (p, c) => norm([p.name, p.slug, p.short_desc, c.name, c.slug, p.category?.name].join(" "));
+  const ALIAS = { nokos: "nokos nomor virtual nomer kosong otp sms verifikasi whatsapp telegram" };
+  const hay = (p, c) => norm([p.name, p.slug, p.short_desc, c.name, c.slug, p.category?.name, ALIAS[c.slug]].join(" "));
   const matches = (p, c, words) => { if (!words.length) return true; const h = hay(p, c), hs = h.replace(/ /g, "");
     return words.every((w) => h.includes(w) || hs.includes(w)); };
   const pick = (cats, words, status) => cats.flatMap((c) => (c.products || []).filter((p) => matches(p, c, words) && (!status || p.status === status)));
@@ -101,7 +103,7 @@ export async function initProducts() {
     }
     grid.innerHTML = filtered.length ? note + filtered.map(productCard).join("") : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
   };
-  tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"]]
+  tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"], ["nokos", "Nokos"]]
     .map(([k, l]) => `<button class="tab" role="tab" data-cat="${k}" aria-selected="${k === cat}">${l}</button>`).join("");
   tabs.addEventListener("click", (e) => {
     const b = e.target.closest(".tab"); if (!b) return; cat = b.dataset.cat;

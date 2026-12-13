@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from api_keys import api_usage_logger  # noqa: E402
 from config import get_settings  # noqa: E402
 from middleware import RequestContextMiddleware, install_error_handlers, ok  # noqa: E402
-from routes import admin, ai, auth, catalog, me, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
+from routes import admin, ai, auth, catalog, me, nokos as nokos_routes, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
@@ -48,9 +48,10 @@ if settings.cors_origins:
                        expose_headers=["X-Request-ID", "Retry-After"], max_age=600)
 install_error_handlers(app)
 
-for r in (system, public, auth, catalog, me, topup, ai, admin, public_v1, smm_routes):
+for r in (system, public, auth, catalog, me, topup, ai, admin, public_v1, smm_routes, nokos_routes):
     app.include_router(r.router)
 app.include_router(smm_routes.admin_router)
+app.include_router(nokos_routes.admin_router)
 
 
 @app.get("/api/health")

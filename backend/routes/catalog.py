@@ -9,6 +9,7 @@ from auth import maintenance_guard
 from database import get_db
 from middleware import AppError, ok
 from models import Product, ProductCategory
+import nokos
 from services import get_category_products, ser_product
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"], dependencies=[Depends(maintenance_guard)])
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/api/catalog", tags=["catalog"], dependencies=[Depend
 
 @router.get("")
 def catalog(category: str | None = None, db: Session = Depends(get_db)):
+    nokos.ensure_rows_once(db)
     cats = list(db.scalars(select(ProductCategory).order_by(ProductCategory.sort_order)))
     products = get_category_products(db, category)
     out = []
