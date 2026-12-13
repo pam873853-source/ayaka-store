@@ -602,7 +602,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
   "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1 };
-const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js", nokos: "./nokos.js" };
+const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js?v=20261214p", nokos: "./nokos.js" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -728,7 +728,7 @@ const PAGES = {
   chat: () => import("./chat.js").then((m) => m.initChat()),
   docs: () => import("./pages.js").then((m) => m.initDocs()),
   maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
-  smm: () => import("./smm.js").then((m) => m.initSmm()),
+  smm: () => import("./smm.js?v=20261214p").then((m) => m.initSmm()),
   nokos: () => import("./nokos.js").then((m) => m.initNokos()),
   admin: () => import("./admin.js").then((m) => m.initAdmin()),
 };

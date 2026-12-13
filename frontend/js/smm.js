@@ -191,30 +191,3 @@ function bindOrders() {
     catch (err) { toastError(err); } finally { setLoading(b, false); }
   });
 }
-
-/* ------------------------------------------------------------------ akun IndoSMM real-time (admin) */
-function money(v, cur) {
-  if (v === null || v === undefined) return "—";
-  if (!cur || cur === "IDR") return rupiah(v);
-  return `${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${esc(cur)}`;
-}
-async function tickProvider() {
-  if (document.hidden) return;
-  const set = (sel, v) => { const el = $(sel); if (!el || el.textContent === v) return; el.textContent = v; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); };
-  try {
-    const { data } = await get("/api/smm/provider-summary");
-    const at = $("[data-pv-at]");
-    if (!data.configured) { if (at) at.textContent = "INDOSMM_API_KEY belum diisi"; return; }
-    const cur = data.balance?.currency || data.currency;
-    set("[data-pv-balance]", data.balance ? money(data.balance.amount, cur) : "Gagal");
-    set("[data-pv-spent]", money(data.total_spent, cur)); set("[data-pv-active]", num(data.active_orders));
-    const src = $("[data-pv-spent-src]");
-    if (src) src.textContent = data.spent_source === "indosmm" ? "Langsung dari IndoSMM" : "Dari pesanan via toko · isi INDOSMM_USERNAME/PASSWORD";
-    if (at) at.textContent = data.balance_error ? data.balance_error : "Real-time IndoSMM · " + new Date().toLocaleTimeString("id-ID");
-  } catch (e) { const at = $("[data-pv-at]"); if (at) at.textContent = e.message || "Gagal memuat"; }
-}
-function startProviderSummary() {
-  tickProvider();
-  setInterval(tickProvider, 10000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) tickProvider(); });
-}
