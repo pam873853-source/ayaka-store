@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS media_files (
 );
 
 -- =====================================================================
--- oauth_accounts (login GitHub)
+-- oauth_accounts (login GitHub & Google)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS oauth_accounts (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),

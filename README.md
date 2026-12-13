@@ -199,7 +199,7 @@ Status **COMING SOON**. Endpoint `/api/topup/*` menolak request selama belum ada
 ## Verifikasi Cloudflare Turnstile
 
 - Saat website dibuka, pengunjung melihat layar verifikasi Turnstile. Token diverifikasi server (`/api/human/verify` → Cloudflare siteverify) lalu disimpan sebagai cookie HttpOnly `ayaka_hv` (berlaku `HUMAN_VERIFICATION_TTL_HOURS`). Selama belum terverifikasi, endpoint API (kecuali konfigurasi publik, health, dan Public API v1 ber-API key) menolak request dengan `HUMAN_VERIFICATION_REQUIRED`.
-- Form login, daftar, login admin, dan tombol GitHub juga wajib menyertakan token Turnstile baru yang diverifikasi di server.
+- Form login, daftar, login admin, serta tombol GitHub/Google juga wajib menyertakan token Turnstile baru yang diverifikasi di server.
 - CSP sudah mengizinkan `https://challenges.cloudflare.com`.
 
 ## Login dengan GitHub
@@ -208,6 +208,16 @@ Status **COMING SOON**. Endpoint `/api/topup/*` menolak request selama belum ada
 2. Homepage URL: `https://DOMAIN-ANDA`, Authorization callback URL: `https://DOMAIN-ANDA/api/auth/github/callback`.
 3. Isi `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET` di Vercel, set `PUBLIC_API_BASE_URL=https://DOMAIN-ANDA`, redeploy.
 - Akun GitHub ditautkan lewat tabel `oauth_accounts`. Bila email utama GitHub terverifikasi cocok dengan akun pelanggan yang sudah ada, akun ditautkan; akun admin tidak pernah bisa ditautkan otomatis (admin wajib login dengan password). Bila belum ada akun, akun pelanggan baru dibuat.
+
+## Login dengan Google
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → OAuth consent screen: isi nama aplikasi, email dukungan, domain, lalu publikasikan (scope: `openid`, `email`, `profile`).
+2. APIs & Services → Credentials → Create credentials → OAuth client ID → tipe **Web application**.
+3. Authorized JavaScript origins: `https://DOMAIN-ANDA`, Authorized redirect URI: `https://DOMAIN-ANDA/api/auth/google/callback`.
+4. Isi `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` di Vercel, set `PUBLIC_API_BASE_URL=https://DOMAIN-ANDA`, redeploy. Tombol "Masuk dengan Google" otomatis muncul di halaman login.
+- Alur: `/api/auth/google/start` (Turnstile + state anti-CSRF di cookie HttpOnly) → Google → `/api/auth/google/callback` (tukar code, baca profil dari endpoint userinfo) → sesi dibuat seperti login biasa (cookie access/refresh + CSRF) dan tampil di daftar sesi aktif.
+- Hanya email Google yang terverifikasi yang diterima. Bila email cocok dengan akun pelanggan yang sudah ada, akun ditautkan (tabel `oauth_accounts`, provider `google`); akun admin tidak pernah ditautkan otomatis. Bila belum ada akun, akun pelanggan baru dibuat dengan nama dan foto profil Google.
+- Tidak perlu migrasi database baru: tabel `oauth_accounts` yang sama dipakai untuk GitHub dan Google.
 
 ## Pop-up saluran WhatsApp
 

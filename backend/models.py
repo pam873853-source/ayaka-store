@@ -471,7 +471,7 @@ class MediaFile(Base):
 
 
 class OAuthAccount(Base):
-    """Akun login pihak ketiga (GitHub) yang ditautkan ke user."""
+    """Akun login pihak ketiga (GitHub / Google) yang ditautkan ke user."""
     __tablename__ = "oauth_accounts"
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))

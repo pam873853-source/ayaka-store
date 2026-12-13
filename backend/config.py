@@ -49,6 +49,9 @@ class Settings:
         # Login dengan GitHub (OAuth App). Aktif hanya bila client id & secret diisi.
         self.github_client_id = os.getenv("GITHUB_CLIENT_ID", "").strip()
         self.github_client_secret = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+        # Login dengan Google (OAuth 2.0 / OpenID Connect). Aktif hanya bila client id & secret diisi.
+        self.google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+        self.google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
         # IndoSMM (provider SMM). Layanan SMM hanya tampil bila INDOSMM_API_KEY diisi.
         self.indosmm_api_url = os.getenv("INDOSMM_API_URL", "https://indosmm.id/api/v2").strip()
         self.indosmm_key_env = "INDOSMM_API_KEY"
@@ -63,6 +66,10 @@ class Settings:
     @property
     def github_enabled(self) -> bool:
         return bool(self.github_client_id and self.github_client_secret)
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
 
     @property
     def indosmm_configured(self) -> bool:

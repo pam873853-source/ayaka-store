@@ -2,7 +2,7 @@
 import { get, patch, post, del, upload } from "./api.js";
 import { POLL_STATS_MS } from "./config.js";
 import { API_BASE } from "./config.js";
-import { githubIcon, publicConfig, turnstileWidget } from "./gate.js";
+import { githubIcon, googleIcon, publicConfig, turnstileWidget } from "./gate.js";
 import { changePassword, currentSession, loadSession, login, logout, register, updateSessionUser } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, fillGameMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
@@ -25,6 +25,18 @@ const OAUTH_ERR = {
   email_conflict: "Email GitHub sudah dipakai akun lain yang belum terverifikasi. Masuk dengan password terlebih dahulu.",
   disabled: "Akun Anda sedang dinonaktifkan.",
   github_denied: "Anda membatalkan izin login GitHub.",
+};
+const OAUTH_ERR_GOOGLE = {
+  google_disabled: "Login Google belum dikonfigurasi oleh admin.",
+  turnstile: "Verifikasi Cloudflare gagal atau kedaluwarsa. Silakan ulangi.",
+  state: "Sesi login Google kedaluwarsa atau tidak valid. Silakan coba lagi.",
+  google_token: "Google menolak permintaan login. Silakan coba lagi.",
+  google_unreachable: "Tidak dapat terhubung ke Google. Coba beberapa saat lagi.",
+  google_profile: "Profil Google tidak dapat dibaca.",
+  google_email: "Email akun Google belum terverifikasi.",
+  admin_link: "Email Google ini terdaftar sebagai akun admin. Admin wajib masuk dengan password.",
+  disabled: "Akun Anda sedang dinonaktifkan.",
+  google_denied: "Anda membatalkan izin login Google.",
 };
 
 let catalogCache = null;
@@ -63,8 +75,11 @@ export async function initLogin() {
           <div data-ts hidden></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit">${mode === "login" ? "Masuk" : "Daftar"}</button>
         </form>
-        <div data-gh-wrap hidden><div class="oauth-sep">atau</div>
-          <button class="btn btn-lg btn-github" type="button" data-gh>${githubIcon()} ${mode === "login" ? "Masuk" : "Daftar"} dengan GitHub</button></div>
+        <div data-oauth-wrap hidden><div class="oauth-sep">atau</div>
+          <div class="oauth-list">
+            <button class="btn btn-lg btn-github btn-google" type="button" data-gg hidden>${googleIcon()} ${mode === "login" ? "Masuk" : "Daftar"} dengan Google</button>
+            <button class="btn btn-lg btn-github" type="button" data-gh hidden>${githubIcon()} ${mode === "login" ? "Masuk" : "Daftar"} dengan GitHub</button>
+          </div></div>
       </div>
       <p class="hint" style="text-align:center"><a href="index.html">← Kembali ke beranda</a></p></div>
       <section class="auth-showcase" aria-label="Produk di AYAKA STORE">
@@ -81,7 +96,7 @@ export async function initLogin() {
       if (ts.enabled && !ts.token()) { toast("Verifikasi diperlukan", "Selesaikan verifikasi Cloudflare terlebih dahulu.", "error"); return false; }
       return ts;
     };
-    // Checkbox persetujuan wajib: tanpa dicentang, login (password & GitHub) digagalkan.
+    // Checkbox persetujuan wajib: tanpa dicentang, login (password, Google & GitHub) digagalkan.
     const termsBox = form.querySelector("#terms");
     const termsError = form.querySelector("[data-terms-error]");
     const requireTerms = () => {
@@ -102,16 +117,18 @@ export async function initLogin() {
       termsBox.closest(".check-line")?.classList.remove("invalid");
       if (termsError) termsError.textContent = "";
     });
+    const oauthStart = (provider) => async () => {
+      if (!requireTerms()) return;
+      const ts = await needToken(); if (!ts) return;
+      const q = new URLSearchParams({ next });
+      if (ts.enabled) q.set("ts", ts.token());
+      location.href = API_BASE + `/api/auth/${provider}/start?` + q;
+    };
     publicConfig().then((cfg) => {
-      if (!cfg.github_login) return;
-      $("[data-gh-wrap]").hidden = false;
-      $("[data-gh]").addEventListener("click", async () => {
-        if (!requireTerms()) return;
-        const ts = await needToken(); if (!ts) return;
-        const q = new URLSearchParams({ next });
-        if (ts.enabled) q.set("ts", ts.token());
-        location.href = API_BASE + "/api/auth/github/start?" + q;
-      });
+      if (!cfg.github_login && !cfg.google_login) return;
+      $("[data-oauth-wrap]").hidden = false;
+      if (cfg.google_login) { const b = $("[data-gg]"); b.hidden = false; b.addEventListener("click", oauthStart("google")); }
+      if (cfg.github_login) { const b = $("[data-gh]"); b.hidden = false; b.addEventListener("click", oauthStart("github")); }
     });
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); showFieldErrors(form, null);
@@ -135,8 +152,10 @@ export async function initLogin() {
   render();
   const oe = params.get("oauth_error");
   if (oe) {
-    toast("Login GitHub gagal", OAUTH_ERR[oe] || "Terjadi kesalahan saat masuk dengan GitHub.", "error");
-    params.delete("oauth_error"); history.replaceState(null, "", "login.html" + (params.toString() ? "?" + params : ""));
+    const google = params.get("provider") === "google";
+    toast(google ? "Login Google gagal" : "Login GitHub gagal",
+      (google ? OAUTH_ERR_GOOGLE : OAUTH_ERR)[oe] || `Terjadi kesalahan saat masuk dengan ${google ? "Google" : "GitHub"}.`, "error");
+    params.delete("oauth_error"); params.delete("provider"); history.replaceState(null, "", "login.html" + (params.toString() ? "?" + params : ""));
   }
 }
 

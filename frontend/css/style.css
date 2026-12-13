@@ -491,6 +491,9 @@ html.gate-lock, html.gate-lock body { overflow: hidden; }
 .oauth-sep { display: flex; align-items: center; gap: .75rem; color: var(--faint); font-size: .8rem; margin: 1rem 0; }
 .oauth-sep::before, .oauth-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .btn-github { width: 100%; justify-content: center; }
+.oauth-list { display: grid; gap: .6rem; }
+.oauth-list [hidden] { display: none !important; }
+.btn-google svg { flex: none; }
 
 /* ---------------------------------------------------------------- SMM Panel */
 .smm-stats { display: grid; gap: .75rem; grid-template-columns: 1fr; }
