@@ -98,7 +98,7 @@ Password admin **tidak ditanam di source code**. Set di environment:
 
 ```
 ADMIN_BOOTSTRAP_USERNAME=OLPI STORE
-ADMIN_BOOTSTRAP_PASSWORD=AYAKA12
+ADMIN_BOOTSTRAP_PASSWORD=
 ADMIN_BOOTSTRAP_EMAIL=admin@domain-anda.com
 ```
 
