@@ -139,6 +139,24 @@ p { margin: 0; }
 .kpi .kpi-label { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; }
 .kpi .kpi-label svg { width: 15px; height: 15px; }
 .kpi .kpi-value { font-size: clamp(1.25rem, 2.6vw, 1.7rem); font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* Micro-animasi saat kartu KPI ditekan (hanya visual, tidak ada aksi) */
+.kpi { position: relative; overflow: hidden; isolation: isolate; cursor: default; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  transition: transform 420ms cubic-bezier(.34,1.56,.64,1), border-color 200ms ease, box-shadow 260ms ease; }
+.kpi.is-pressed { transform: scale(.965); border-color: var(--border-strong, var(--muted)); transition-duration: 120ms, 120ms, 120ms;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text, currentColor) 6%, transparent); }
+.kpi .kpi-label svg { transition: transform 380ms cubic-bezier(.34,1.56,.64,1); }
+.kpi.is-pressed .kpi-label svg { transform: scale(.82) rotate(-8deg); }
+.kpi.is-pressed .kpi-value { transform: translateY(1px); }
+.kpi .kpi-value { transition: transform 380ms cubic-bezier(.34,1.56,.64,1); }
+.kpi-ripple { position: absolute; z-index: -1; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none;
+  background: color-mix(in srgb, var(--text, currentColor) 14%, transparent); transform: scale(0); opacity: 1;
+  animation: kpiRipple 650ms cubic-bezier(.22,1,.36,1) forwards; }
+.kpi-ripple.ring { background: transparent; border: 1.5px solid color-mix(in srgb, var(--text, currentColor) 22%, transparent);
+  animation: kpiRing 520ms cubic-bezier(.22,1,.36,1) forwards; }
+@keyframes kpiRipple { 0% { transform: scale(0); opacity: .9; } 100% { transform: scale(var(--kpi-r, 40)); opacity: 0; } }
+@keyframes kpiRing { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(4.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kpi.is-pressed, .kpi.is-pressed .kpi-label svg, .kpi.is-pressed .kpi-value { transform: none; } .kpi-ripple { display: none; } }
 
 /* badge status */
 .badge { display: inline-flex; align-items: center; gap: .4rem; height: 24px; padding: 0 .6rem; border-radius: var(--r-full); font-size: .72rem; font-weight: 600; letter-spacing: .03em; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }

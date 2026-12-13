@@ -295,6 +295,28 @@ function enhancePasswords(root = document) {
     wrap.appendChild(btn);
   });
 }
+/* Micro-animasi kartu KPI: efek tekan + riak dari titik sentuh. Murni visual, tidak memicu aksi apa pun. */
+(function kpiPress() {
+  const release = (card) => { if (card) card.classList.remove("is-pressed"); };
+  let active = null;
+  document.addEventListener("pointerdown", (e) => {
+    const card = e.target.closest?.(".kpi");
+    if (!card || (e.pointerType === "mouse" && e.button !== 0)) return;
+    active = card; card.classList.add("is-pressed");
+    const r = card.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const far = Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+    for (const cls of ["kpi-ripple", "kpi-ripple ring"]) {
+      const dot = document.createElement("span");
+      dot.className = cls; dot.setAttribute("aria-hidden", "true");
+      dot.style.left = x + "px"; dot.style.top = y + "px";
+      dot.style.setProperty("--kpi-r", String(Math.ceil(far / 6) + 1));
+      dot.addEventListener("animationend", () => dot.remove(), { once: true });
+      card.appendChild(dot);
+    }
+  }, { passive: true });
+  for (const ev of ["pointerup", "pointercancel", "blur"])
+    (ev === "blur" ? window : document).addEventListener(ev, () => { release(active); active = null; }, { passive: true, capture: true });
+})();
 if (document.readyState !== "loading") enhancePasswords(); else document.addEventListener("DOMContentLoaded", () => enhancePasswords());
 new MutationObserver((ms) => { for (const m of ms) if (m.addedNodes.length) { enhancePasswords(); break; } })
   .observe(document.documentElement, { childList: true, subtree: true });
