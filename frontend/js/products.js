@@ -80,16 +80,26 @@ export async function initProducts() {
     "game-topup": ["Game Top Up", "Top up game favorit. Layanan akan aktif setelah dibuka admin."],
     "smm-panel": ["SMM Panel", "Layanan media sosial terhubung ke provider melalui REST API."] };
 
+  // Pencarian: tidak peka huruf besar/aksen/spasi, semua kata harus cocok, dan ikut mencari nama/slug kategori.
+  const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const hay = (p, c) => norm([p.name, p.slug, p.short_desc, c.name, c.slug, p.category?.name].join(" "));
+  const matches = (p, c, words) => { if (!words.length) return true; const h = hay(p, c), hs = h.replace(/ /g, "");
+    return words.every((w) => h.includes(w) || hs.includes(w)); };
+  const pick = (cats, words, status) => cats.flatMap((c) => (c.products || []).filter((p) => matches(p, c, words) && (!status || p.status === status)));
   const render = () => {
     const [t, sub] = titles[cat] || titles.all;
     $("#page-title").textContent = t; $("#page-sub").textContent = sub;
     $$(".tab", tabs).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === cat)));
-    const q = (search.value || "").toLowerCase().trim();
-    const list = catalog.filter((c) => cat === "all" || c.slug === cat).flatMap((c) => c.products)
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.short_desc || "").toLowerCase().includes(q));
+    const words = norm(search.value).split(" ").filter(Boolean);
     const status = $("#status-filter").value;
-    const filtered = status ? list.filter((p) => p.status === status) : list;
-    grid.innerHTML = filtered.length ? filtered.map(productCard).join("") : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
+    let filtered = pick(catalog.filter((c) => cat === "all" || c.slug === cat), words, status);
+    let note = "";
+    if (!filtered.length && words.length && cat !== "all") {
+      // Tidak ada di kategori ini: tampilkan hasil dari semua kategori agar produk tidak "hilang"
+      const other = pick(catalog, words, status);
+      if (other.length) { filtered = other; note = `<p class="hint" style="grid-column:1/-1">Tidak ada di kategori ini — menampilkan ${other.length} hasil dari semua kategori.</p>`; }
+    }
+    grid.innerHTML = filtered.length ? note + filtered.map(productCard).join("") : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
   };
   tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"]]
     .map(([k, l]) => `<button class="tab" role="tab" data-cat="${k}" aria-selected="${k === cat}">${l}</button>`).join("");

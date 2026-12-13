@@ -460,6 +460,10 @@ function renderShell(active, title) {
     <nav class="bottom-nav" aria-label="Navigasi bawah"><span class="bn-indicator" style="transform:translateX(${Math.max(bActive, 0) * 100}%);${bActive < 0 ? "opacity:0" : ""}"></span>
       ${BOTTOM.map((b, i) => `<a href="${b.href}" class="bn-item ${i === bActive ? "active" : ""}" data-bn="${i}">${icon(b.icon)}<span>${b.label}</span></a>`).join("")}</nav>
   </div>`;
+  // Konten statis dipindah ke dalam shell: elemen lama yang sudah diamati sudah terlepas dari DOM,
+  // jadi daftarkan ulang agar judul, kotak pencarian, dll. tidak tertinggal transparan.
+  $$("#main .reveal[data-obs]:not(.in)").forEach((el) => delete el.dataset.obs);
+  observeReveal();
   document.body.classList.add("has-bottom-nav");
   const style = document.createElement("style");
   style.textContent = "@media(min-width:900px){[data-theme-cycle]{display:none!important}} .hide-mobile{display:none} @media(min-width:900px){.hide-mobile{display:block}} .badge svg{width:13px;height:13px} .badge.plain{color:var(--text)}";
