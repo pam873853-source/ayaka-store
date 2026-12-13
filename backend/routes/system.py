@@ -20,8 +20,13 @@ from services import get_setting, maintenance_state, now
 router = APIRouter(prefix="/api", tags=["system"])
 
 
+def _topup_on(db: Session) -> bool:
+    from routes.topup import topup_enabled
+    return topup_enabled(db)
+
+
 def _status(db: Session) -> dict:
-    return {"maintenance": maintenance_state(db), "topup_enabled": bool(get_setting(db, "topup").get("enabled")),
+    return {"maintenance": maintenance_state(db), "topup_enabled": _topup_on(db),
             "store": get_setting(db, "store", {"name": "AYAKA STORE"}), "server_time": now(), "online": True}
 
 

@@ -160,10 +160,10 @@ p { margin: 0; }
 /* badge status */
 .badge { display: inline-flex; align-items: center; gap: .4rem; height: 24px; padding: 0 .6rem; border-radius: var(--r-full); font-size: .72rem; font-weight: 600; letter-spacing: .03em; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.badge.available, .badge.success { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
+.badge.available, .badge.success, .badge.paid { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
 .badge.coming_soon { color: var(--muted); border-style: dashed; }
 .badge.out_of_stock, .badge.failed, .badge.cancelled { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
-.badge.disabled { color: var(--faint); }
+.badge.disabled, .badge.expired { color: var(--faint); }
 .badge.pending { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
 .badge.processing { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, var(--border)); }
 .badge.plain::before { display: none; }

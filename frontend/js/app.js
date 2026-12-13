@@ -75,7 +75,7 @@ export function ago(v) {
   if (s < 86400) return Math.round(s / 3600) + " jam lalu"; return Math.round(s / 86400) + " hari lalu";
 }
 export const STATUS_LABEL = { AVAILABLE: "AVAILABLE", COMING_SOON: "COMING SOON", OUT_OF_STOCK: "STOK HABIS", DISABLED: "NONAKTIF",
-  PENDING: "PENDING", PROCESSING: "PROCESSING", SUCCESS: "SUCCESS", FAILED: "FAILED", CANCELLED: "CANCELLED" };
+  PENDING: "PENDING", PROCESSING: "PROCESSING", SUCCESS: "SUCCESS", FAILED: "FAILED", CANCELLED: "CANCELLED", PAID: "LUNAS", EXPIRED: "KEDALUWARSA" };
 /* Escape lalu ubah URL http(s) menjadi link yang bisa diklik (aman: teks di-escape lebih dulu). */
 export const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<>"']+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">${u}</a>`);
 export const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase())}">${esc(STATUS_LABEL[s] || s)}</span>`;
@@ -421,7 +421,7 @@ export const NAV = [
   { id: "smm-panel", label: "SMM Panel", icon: "smm", href: "smm.html" },
   { id: "nokos", label: "Nokos", icon: "phone", href: "nokos.html", badge: "Baru" },
   { group: "Akun" },
-  { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Soon" },
+  { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Baru" },
   { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html" },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html" },

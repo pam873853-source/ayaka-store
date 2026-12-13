@@ -310,4 +310,4 @@ class TrackIn(Strict):
 
 class TopupIn(Strict):
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
-    method_code: str = Field(max_length=40)
+    method_code: str | None = Field(None, max_length=40)

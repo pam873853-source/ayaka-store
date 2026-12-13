@@ -668,7 +668,11 @@ def api_usage(limit: int = Query(50, le=200), db: Session = Depends(get_db),
 @router.get("/settings")
 def settings_get(db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("settings.manage"))):
     from routes.public import whatsapp_setting
-    return ok({"store": get_setting(db, "store"), "topup": get_setting(db, "topup"),
+    import buatqris
+    from routes.topup import topup_enabled
+    topup = {**get_setting(db, "topup"), "enabled": topup_enabled(db), "gateway": "BuatQris",
+             "configured": buatqris.configured(), "sandbox": buatqris.is_test()}
+    return ok({"store": get_setting(db, "store"), "topup": topup,
                "maintenance": maintenance_state(db), "whatsapp_channel": whatsapp_setting(db)})
 
 

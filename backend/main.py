@@ -50,6 +50,7 @@ install_error_handlers(app)
 
 for r in (system, public, auth, catalog, me, topup, ai, admin, public_v1, smm_routes, nokos_routes):
     app.include_router(r.router)
+app.include_router(topup.webhook_router)
 app.include_router(smm_routes.admin_router)
 app.include_router(nokos_routes.admin_router)
 

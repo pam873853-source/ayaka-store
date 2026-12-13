@@ -24,7 +24,7 @@ SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
 # Endpoint yang tetap bisa diakses sebelum verifikasi
 EXEMPT_PREFIXES = ("/api/v1/", "/api/public/config", "/api/human/", "/api/health", "/api/media/",
-                   "/api/docs", "/api/openapi.json")
+                   "/api/docs", "/api/openapi.json", "/api/topup/callback/")
 
 
 def verify_turnstile(token: str | None, request: Request, action: str | None = None) -> None:

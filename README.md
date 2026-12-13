@@ -82,6 +82,11 @@ Salin `.env.example` dan isi nilainya (di Vercel: Project → Settings → Envir
 | `NOKOS_MARKUP_PERCENT` | – | Markup harga nokos (%) bila belum diatur di admin |
 | `INDOSMM_PASSWORD` | untuk total belanja | Password login indosmm.id (hanya disimpan sebagai environment variable server) |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | disarankan | Cloudflare Turnstile. Kosong = verifikasi nonaktif |
+| `BUATQRIS_ACCOUNT_ID` / `BUATQRIS_SECRET_TOKEN` | untuk Top Up | Kredensial Open API BuatQris (dasbor → Open API → Kredensial API). Kosong = Top Up Saldo tampil "belum aktif" |
+| `BUATQRIS_SIGNING_SECRET` | untuk Top Up | Signing Secret webhook BuatQris. Wajib agar saldo bertambah otomatis. Webhook URL: `https://<domain>/api/topup/callback/buatqris` |
+| `BUATQRIS_TEST` | opsional | `1` = mode sandbox (tanpa uang asli) |
+| `BUATQRIS_QRIS_METHOD` / `BUATQRIS_FEE_BY` | opsional | `qris_one`…`qris_four`; `user` (biaya admin dari saldo merchant, default) atau `buyer` |
+| `TOPUP_MIN` / `TOPUP_MAX` | opsional | Batas nominal top up (default 10000 / 5000000) |
 | `HUMAN_VERIFICATION_TTL_HOURS` | – | Masa berlaku verifikasi awal (default 12 jam) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | – | Login dengan GitHub. Kosong = tombol GitHub disembunyikan |
 | `PUBLIC_API_BASE_URL` | disarankan | URL publik (mis. `https://ayaka-store.vercel.app`), dipakai untuk callback GitHub |

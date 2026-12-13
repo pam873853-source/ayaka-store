@@ -312,27 +312,79 @@ export async function initStatistics() {
 
 /* =================================================================== TOP UP SALDO */
 export async function initTopup() {
-  main().innerHTML = pageHead("Top Up Saldo", "Penambahan saldo melalui payment gateway.") + `<div id="topup-body"></div>`;
+  main().innerHTML = pageHead("Top Up Saldo", "Isi saldo akun lewat QRIS — saldo bertambah otomatis setelah pembayaran diterima.") + `<div id="topup-body" class="stack"></div>`;
+  const body = $("#topup-body");
+  const histTable = (rows) => rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Referensi</th><th>Status</th><th class="num">Nominal</th><th>Waktu</th><th></th></tr></thead><tbody>${rows.map((h) => `<tr><td class="mono">${esc(h.reference)}${h.is_test ? ' <small class="faint">(sandbox)</small>' : ""}</td><td>${badge(h.status)}</td><td class="num">${rupiah(h.amount)}</td><td>${dt(h.created_at)}</td><td>${h.status === "PENDING" ? `<button class="btn btn-sm" data-pay="${esc(h.reference)}">Bayar</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Belum ada top up", "Riwayat top up saldo Anda akan tampil di sini.", "wallet");
+  let info;
+  const loadHist = async () => {
+    try { info = (await get("/api/topup")).data; $("[data-topup-hist]").innerHTML = histTable(info.history); } catch {}
+  };
+  const payModal = (t) => {
+    const img = t.qr_url || t.qris_image || "";
+    const total = t.total_amount || t.amount;
+    const m = modal({
+      title: "Bayar dengan QRIS",
+      body: `<div class="stack" style="justify-items:center;text-align:center;gap:.7rem">
+        <p class="muted" style="margin:0">Top up <span class="mono">${esc(t.reference)}</span>${t.is_test ? " · sandbox" : ""}</p>
+        <div><div class="hint">Total yang harus dibayar</div><div style="font-size:1.6rem;font-weight:700">${rupiah(total)}</div>
+          ${total !== t.amount ? `<div class="hint">Saldo masuk ${rupiah(t.amount)} · selisih ${rupiah(total - t.amount)} kode unik</div>` : ""}</div>
+        <div style="background:#fff;padding:12px;border-radius:14px;line-height:0;box-shadow:0 1px 4px rgba(0,0,0,.12)">
+          <img src="${esc(img)}" alt="QRIS top up ${esc(t.reference)}" width="240" height="240" style="width:min(240px,70vw);height:auto;display:block"></div>
+        <p class="hint" style="margin:0">Scan dengan aplikasi bank atau e-wallet. Bayar <b>tepat ${rupiah(total)}</b>.</p>
+        <div class="notice">${icon("clock")}<span data-tu-status>Menunggu pembayaran…${t.expires_at ? ` Berlaku sampai ${dt(t.expires_at)}.` : ""}</span></div>
+      </div>`,
+      foot: `<button class="btn" data-close>Tutup</button>${t.payment_url ? `<a class="btn btn-primary" href="${esc(t.payment_url)}" target="_blank" rel="noopener">Buka halaman bayar</a>` : ""}`,
+    });
+    const stEl = () => m.el.querySelector("[data-tu-status]");
+    const timer = setInterval(async () => {
+      if (!document.body.contains(m.el)) { clearInterval(timer); return; }
+      if (document.hidden) return;
+      try {
+        const { data } = await get(`/api/topup/${encodeURIComponent(t.reference)}`);
+        if (data.status === "PAID") {
+          clearInterval(timer); m.close();
+          try { const me = await get("/api/auth/me"); refreshBalance(me.data.user.balance); } catch {}
+          toast("Top up berhasil", `Saldo bertambah ${rupiah(data.amount)}.`, "success");
+          loadHist();
+        } else if (data.status !== "PENDING") {
+          clearInterval(timer);
+          if (stEl()) stEl().textContent = data.status === "EXPIRED" ? "QR sudah kedaluwarsa. Buat top up baru." : "Pembayaran gagal atau dibatalkan.";
+          loadHist();
+        }
+      } catch { /* coba lagi */ }
+    }, 7000);
+  };
   try {
-    const { data } = await get("/api/topup");
-    const hist = data.history.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Referensi</th><th>Status</th><th class="num">Jumlah</th><th>Waktu</th></tr></thead><tbody>${data.history.map((h) => `<tr><td class="mono">${esc(h.reference)}</td><td>${badge(h.status)}</td><td class="num">${rupiah(h.amount)}</td><td>${dt(h.created_at)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Belum ada riwayat top up", "", "wallet");
-    if (data.status === "COMING_SOON") {
-      $("#topup-body").innerHTML = `<section class="card reveal" style="text-align:center;padding:3rem 1.5rem"><div class="big-icon">${icon("wallet")}</div>${badge("COMING_SOON")}<h3 class="h2" style="margin-top:1rem">Top Up Saldo segera hadir</h3>
-        <p class="muted" style="max-width:520px;margin:.6rem auto 0">Integrasi payment gateway sedang disiapkan. Kami tidak memproses pembayaran apa pun sampai gateway resmi aktif. Untuk sementara, penambahan saldo dapat dilakukan melalui admin dan tercatat di mutasi saldo Anda.</p>
-        <div class="row wrap" style="justify-content:center;margin-top:1.5rem"><a class="btn" href="transactions.html?tab=mutasi">${icon("receipt")} Lihat mutasi saldo</a><a class="btn btn-primary" href="products.html">${icon("cart")} Jelajahi produk</a></div></section>
-        <section class="card stack reveal"><h3 class="h3">Riwayat top up</h3>${hist}</section>`;
+    info = (await get("/api/topup")).data;
+    if (info.status === "COMING_SOON") {
+      body.innerHTML = `<section class="card reveal" style="text-align:center;padding:3rem 1.5rem"><div class="big-icon">${icon("wallet")}</div>${badge("COMING_SOON")}<h3 class="h2" style="margin-top:1rem">Top Up Saldo belum aktif</h3>
+        <p class="muted" style="max-width:520px;margin:.6rem auto 0">Payment gateway sedang disiapkan admin. Untuk sementara, penambahan saldo dapat dilakukan melalui admin.</p></section>
+        <section class="card stack reveal"><h3 class="h3">Riwayat top up</h3><div data-topup-hist>${histTable(info.history)}</div></section>`;
     } else {
-      $("#topup-body").innerHTML = `<section class="card stack reveal"><h3 class="h3">Pilih metode</h3><form id="topup-form" class="form-grid">
-        <div class="field"><label for="method">Metode pembayaran</label><select class="select" id="method" name="method_code" required>${data.methods.map((m) => `<option value="${esc(m.code)}">${esc(m.name)} (${rupiah(m.min)}–${rupiah(m.max)})</option>`).join("")}</select></div>
-        <div class="field"><label for="amount">Nominal</label><input class="input" id="amount" name="amount" type="number" min="1000" step="1000" required><div class="field-error"></div></div>
-        <button class="btn btn-primary" type="submit">Lanjutkan pembayaran</button></form></section><section class="card stack reveal"><h3 class="h3">Riwayat top up</h3>${hist}</section>`;
-      $("#topup-form").addEventListener("submit", async (e) => {
-        e.preventDefault(); const f = e.target, btn = f.querySelector("button"); setLoading(btn, true);
-        try { const { data: r } = await post("/api/topup", { method_code: f.method_code.value, amount: Number(f.amount.value) }); if (r.checkout_url) location.href = r.checkout_url; }
-        catch (err) { setLoading(btn, false); showFieldErrors(f, err); toastError(err); }
+      body.innerHTML = `<section class="card stack reveal"><div class="row-between wrap"><h3 class="h3">Pilih nominal</h3><span class="hint">QRIS · semua bank & e-wallet${info.sandbox ? " · <b>mode sandbox</b>" : ""}</span></div>
+        <div class="row wrap" data-presets>${info.presets.map((v) => `<button type="button" class="btn btn-sm" data-preset="${v}">${rupiah(v)}</button>`).join("")}</div>
+        <form id="topup-form" class="form-grid" novalidate>
+          <div class="field"><label for="amount">Nominal top up</label><input class="input" id="amount" name="amount" type="number" inputmode="numeric" min="${info.min}" max="${info.max}" step="1" required placeholder="Contoh: 50000">
+            <div class="hint">Minimal ${rupiah(info.min)}, maksimal ${rupiah(info.max)}. Total bayar bisa sedikit lebih besar karena kode unik.</div><div class="field-error"></div></div>
+          <button class="btn btn-primary btn-lg" type="submit">${icon("wallet")} Buat QRIS pembayaran</button></form></section>
+        <section class="card stack reveal"><div class="row-between"><h3 class="h3">Riwayat top up</h3><a class="btn btn-ghost btn-sm" href="transactions.html?tab=mutasi">Mutasi saldo ${icon("arrowRight")}</a></div><div data-topup-hist>${histTable(info.history)}</div></section>`;
+      const f = $("#topup-form");
+      $$("[data-preset]").forEach((b) => b.addEventListener("click", () => { f.amount.value = b.dataset.preset; f.amount.focus(); }));
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault(); showFieldErrors(f, null);
+        if (!f.reportValidity()) return;
+        const btn = f.querySelector("button[type=submit]"); setLoading(btn, true, "Membuat QRIS…");
+        try {
+          const { data } = await post("/api/topup", { amount: Number(f.amount.value) });
+          payModal(data); f.reset(); loadHist();
+        } catch (err) { showFieldErrors(f, err); toastError(err); } finally { setLoading(btn, false); }
       });
     }
-  } catch (e) { $("#topup-body").innerHTML = emptyState("Gagal memuat", e.message, "alert"); }
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pay]"); if (!b) return;
+      const t = info.history.find((h) => h.reference === b.dataset.pay); if (t) payModal(t);
+    });
+  } catch (e) { body.innerHTML = emptyState("Gagal memuat", e.message, "alert"); }
   observeReveal();
 }
 
