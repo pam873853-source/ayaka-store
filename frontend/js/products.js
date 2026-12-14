@@ -213,7 +213,9 @@ export async function initProductDetail() {
     const calc = () => {
       const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
       const t = p.pricing_mode === "PER_1000" ? Math.ceil((p.price * q) / 1000) : p.price * q;
-      const txt = Number.isFinite(t) ? rupiah(t) : "—";
+      // Harga utama langsung menampilkan harga setelah diskon (tanpa baris harga baru terpisah)
+      const fin = discInfo && discInfo.subtotal === t ? discInfo.total : t;
+      const txt = Number.isFinite(fin) ? rupiah(fin) : "—";
       const tot = $("#total"); if (tot) tot.textContent = txt;
       // Tanpa baris Total: harga di kartu paket terpilih langsung mengikuti jumlah
       else { const pr = $(`input[name="package"][value="${CSS.escape(p.id)}"]`, form)?.closest(".pkg")?.querySelector(".pkg-price"); if (pr) pr.textContent = txt; }
@@ -224,8 +226,7 @@ export async function initProductDetail() {
       const box = $("#disc-box", form); if (!box) return;
       if (!discInfo) { box.innerHTML = ""; return; }
       if (discInfo.subtotal !== t && pvFor !== t && Number.isFinite(t)) { pvFor = t; box.innerHTML = `<div class="hint" style="margin-top:.4rem">Menghitung ulang diskon…</div>`; schedulePreview(); return; }
-      box.innerHTML = `<div class="discount-applied" style="margin-top:.5rem"><span>${icon("check")} <span class="mono">${esc(discInfo.code)}</span><span class="hint" style="flex-basis:100%">${esc(discInfo.label)}</span></span><b>−${rupiah(discInfo.discount)}</b></div>
-        <div class="total-row" style="margin-top:.5rem"><span class="muted">Total bayar</span><span class="amount"><span class="price-strike">${rupiah(discInfo.subtotal)}</span>${rupiah(discInfo.total)}</span></div>`;
+      box.innerHTML = `<div class="discount-applied" style="margin-top:.5rem"><span>${icon("check")} <span class="mono">${esc(discInfo.code)}</span><span class="hint" style="flex-basis:100%">${esc(discInfo.label)}</span></span><b>−${rupiah(discInfo.discount)}</b></div>`;
     };
     let pvTimer = 0, pvFor = null;
     const schedulePreview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(() => applyDisc(true), 350); };
