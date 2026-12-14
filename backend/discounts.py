@@ -270,7 +270,9 @@ def my_vouchers(db: Session, user_id) -> list[dict]:
             state = "EXHAUSTED"
         else:
             state = "AVAILABLE"
-        out.append({**ser(r), "claimed_at": r.claimed_at, "state": state})
+        out.append({**ser(r), "claimed_at": r.claimed_at, "state": state,
+                    # sisa detik menurut jam server → hitung mundur di Home akurat walau jam HP tidak pas
+                    "expires_in": max(0, int((r.expires_at - now).total_seconds())) if r.expires_at else None})
     return out
 
 

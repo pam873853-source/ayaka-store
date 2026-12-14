@@ -4,6 +4,7 @@ import { POLL_PRODUCT_MS } from "./config.js";
 import { currentSession, loadSession } from "./auth.js";
 import { $, $$, SOCIAL_LOGOS, fillMarquee, badge, confirmDialog, emptyState, esc, icon, logo, modal, observeReveal, refreshBalance, rupiah,
          setLoading, showFieldErrors, skeletonCards, toast, toastError, dt, linkify, copyText, qrisPaymentModal } from "./app.js";
+import * as appNs from "./app.js";   // fitur opsional dipanggil aman (?.) bila app.js versi lama masih ter-cache
 
 const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm", nokos: "phone" };
 
@@ -292,7 +293,7 @@ export async function initProductDetail() {
         const { key } = calc(); if (discKey !== key) { clearTimeout(autoTimer); await autoDisc(); }
         const dcode = discInfo && discKey === key ? discInfo.code : null;
         const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem, discount_code: dcode });
-        if (dcode) { discInfo = null; discKey = ""; discCache.clear(); clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); }
+        if (dcode) { discInfo = null; discKey = ""; discCache.clear(); clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); appNs.refreshVoucherBadge?.(); }
         if (order.qris) {
           qrisPaymentModal(order, order.qris);
         } else {

@@ -912,3 +912,22 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .star-input button:focus-visible { outline: 2px solid var(--warn); border-radius: 6px; }
 .star-input .hint { margin-left: .4rem; }
 .sb-link .rt-badge { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+
+/* ---------------------------------------------------------------- Penanda diskon (Home bottom bar + kartu promo) */
+.bn-disc { position: absolute; top: 2px; left: 50%; transform: translateX(4px); min-width: 18px; height: 16px; padding: 0 5px; border-radius: 99px;
+  background: var(--warn); color: #111; font-size: .56rem; font-weight: 700; line-height: 16px; letter-spacing: .01em; white-space: nowrap;
+  font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--sidebar); pointer-events: none; }
+.bn-disc.urgent { background: var(--bad); color: #fff; animation: bn-disc-pulse 1.6s ease-in-out infinite; }
+@keyframes bn-disc-pulse { 50% { opacity: .75; } }
+.bn-disc[hidden], [data-voucher-promo][hidden] { display: none !important; }
+.voucher-promo { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; text-decoration: none; color: inherit;
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
+.voucher-promo .vp-amt { display: grid; place-items: center; min-width: 76px; padding: .55rem .7rem; border-radius: 12px; background: var(--warn); color: #111; font-size: 1.35rem; font-weight: 750; line-height: 1.05; }
+.voucher-promo .vp-amt small { font-size: .62rem; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
+.voucher-promo .vp-main { display: grid; gap: .2rem; flex: 1 1 200px; min-width: 0; }
+.voucher-promo .vp-main .hint { overflow-wrap: anywhere; }
+.voucher-promo .vp-time { display: grid; justify-items: end; gap: .1rem; margin-left: auto; }
+.voucher-promo .vp-time small { font-size: .7rem; color: var(--muted); }
+.voucher-promo .vp-time b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.voucher-promo.urgent .vp-time b { color: var(--bad); }
+@media (max-width: 520px) { .voucher-promo .vp-time { justify-items: start; margin-left: 0; flex-basis: 100%; flex-direction: row; } }

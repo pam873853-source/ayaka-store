@@ -7,6 +7,7 @@ import { changePassword, currentSession, loadSession, login, logout, register, u
 import { $, $$, SOCIAL_LOGOS, fillMarquee, fillGameMarquee, ago, applyTheme, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon,
          loadChartJs, logo, modal, num, observeReveal, refreshBalance, rupiah, setLoading, setTheme, showFieldErrors,
          toast, toastError, linkify, qrisPaymentModal } from "./app.js";
+import * as appNs from "./app.js";   // fitur opsional dipanggil aman (?.) bila app.js versi lama masih ter-cache
 
 const safeNext = (n) => (n && /^[a-z0-9_-]+\.html(\?[\w=&%.\-]*)?$/i.test(n) ? n : null);
 const kpi = (label, value, ic, sub = "") => `<div class="card kpi"><span class="kpi-label">${icon(ic)}${esc(label)}</span><span class="kpi-value">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;
@@ -172,7 +173,8 @@ function deviceInfo(ua = "") {
 export async function initDashboard() {
   const s = currentSession();
   main().innerHTML = pageHead(`Halo, ${s.user.full_name || s.user.username}`, "Ringkasan akun dan aktivitas transaksi Anda.", `<a class="btn btn-primary" href="products.html">${icon("cart")} Belanja</a>`) +
-    `<section class="card game-promo reveal" aria-label="Top up game populer">
+    `<a class="card voucher-promo reveal" href="redeem.html" data-voucher-promo hidden aria-live="off"></a>
+     <section class="card game-promo reveal" aria-label="Top up game populer">
        <div class="game-promo-text">
          <span class="hero-pill"><b>Top Up</b> Proses otomatis 24 jam</span>
          <h3 class="h3">Top up game favorit Anda dalam hitungan detik</h3>
@@ -194,6 +196,7 @@ export async function initDashboard() {
     $("#recent").innerHTML = data.recent_orders.length ? `<div class="stack-sm">${data.recent_orders.map((o) => `<a class="row-between notif-item" href="transactions.html?order=${esc(o.id)}"><span class="row">${logo(o.product, "sm")}<span class="stack-sm" style="gap:0"><strong>${esc(o.product.name)}</strong><small class="faint">${esc(o.order_number)} · ${ago(o.created_at)}</small></span></span><span class="stack-sm" style="gap:.2rem;justify-items:end">${badge(o.status)}<small class="mono">${rupiah(o.total_amount)}</small></span></a>`).join("")}</div>` : emptyState("Belum ada transaksi", "Pesanan Anda akan muncul di sini.", "receipt");
     $("#account").innerHTML = `<dt>Status</dt><dd>${badge(data.account.status === "AKTIF" ? "SUCCESS" : "FAILED").replace(/SUCCESS|FAILED/, data.account.status)}</dd><dt>Username</dt><dd>@${esc(s.user.username)}</dd><dt>Email</dt><dd>${esc(s.user.email)}</dd><dt>Bergabung</dt><dd>${dt(data.account.member_since, false)}</dd><dt>Notifikasi belum dibaca</dt><dd>${num(data.unread_notifications)}</dd>`;
   };
+  appNs.refreshVoucherBadge?.();
   fillGameMarquee($("#game-marquee"));
   try { await load(); } catch (e) { toastError(e); }
   observeReveal();
@@ -352,7 +355,7 @@ export async function initRedeem() {
       const { data: v } = await post("/api/discounts/redeem", { code });
       sessionStorage.setItem("ayaka_voucher", v.code);
       $("#redeem-result").innerHTML = `<div class="notice success">${icon("check")}<span><b class="mono">${esc(v.code)}</b> ${v.already_claimed ? "sudah ada di akun Anda" : "berhasil ditukarkan"} — ${esc(v.label)}. Harga produk otomatis turun saat Anda membeli. <a href="${useHref(v)}" data-use-code="${esc(v.code)}">Belanja sekarang</a></span></div>`;
-      toast("Kode diterima", v.label, "success"); input.value = ""; load();
+      toast("Kode diterima", v.label, "success"); input.value = ""; load(); appNs.refreshVoucherBadge?.();
     } catch (err) { $("#redeem-result").innerHTML = ""; showFieldErrors(form, err); toastError(err); }
     finally { setLoading(btn, false); }
   });

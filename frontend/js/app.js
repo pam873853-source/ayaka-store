@@ -458,6 +458,68 @@ function startRatingBadge() {
   ratingBadgeTimer = appInterval(tick, 60000);
 }
 
+/* Penanda diskon di menu Home (bottom bar) + kartu promo di Home:
+   besar potongan voucher aktif & hitung mundur sampai kedaluwarsa (detik demi detik). */
+let vState = null, vTimer = 0, vFetchTimer = 0, vBusy = false;
+const two = (n) => String(n).padStart(2, "0");
+function vCountdown(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+  return { short: d ? `${d}h ${two(h)}j` : `${two(h)}:${two(m)}:${two(sec)}`, long: d ? `${d} hari ${two(h)}:${two(m)}:${two(sec)}` : `${two(h)}:${two(m)}:${two(sec)}` };
+}
+const vAmount = (v) => v.kind === "PERCENT" ? `${Number(v.value).toLocaleString("id-ID")}%` : (v.value >= 1000 ? `${Math.round(v.value / 100) / 10}rb`.replace(".", ",") : rupiah(v.value));
+function pickVoucher(list) {
+  const ok = (list || []).filter((v) => v.state === "AVAILABLE" && (v.expires_in == null || v.expires_in > 0));
+  if (!ok.length) return null;
+  // Utamakan yang paling cepat berakhir (supaya pelanggan tidak kehilangan diskon), lalu potongan terbesar
+  ok.sort((a, b) => (a.expires_in ?? Infinity) - (b.expires_in ?? Infinity) || b.value - a.value);
+  return { v: ok[0], count: ok.length, deadline: ok[0].expires_in == null ? null : Date.now() + ok[0].expires_in * 1000 };
+}
+function paintVoucher() {
+  const st = vState, left = st?.deadline ? st.deadline - Date.now() : null;
+  if (st && left !== null && left <= 0) { vState = null; refreshVoucherBadge(); }
+  const on = !!vState;
+  const cd = on && left !== null ? vCountdown(left) : null;
+  $$("[data-bn-disc]").forEach((el) => {
+    el.hidden = !on; if (!on) return;
+    // Bergantian tiap 3 detik: besar diskon ↔ sisa waktu (bila voucher punya batas waktu)
+    const showAmt = !cd || Math.floor(Date.now() / 3000) % 2 === 0;
+    el.textContent = showAmt ? `-${vAmount(st.v)}` : cd.short;
+    el.classList.toggle("amt", showAmt);
+    el.classList.toggle("urgent", left !== null && left < 3600_000);
+    el.title = `${st.v.label}${cd ? ` · berakhir dalam ${cd.long}` : ""}`;
+  });
+  $$("[data-voucher-promo]").forEach((el) => {
+    el.hidden = !on; if (!on) { el.innerHTML = ""; return; }
+    const sig = `${st.v.code}|${st.count}`;
+    if (el.dataset.sig !== sig) {
+      el.dataset.sig = sig;
+      el.innerHTML = `<span class="vp-amt"><small>Diskon</small>${esc(vAmount(st.v))}</span>
+        <div class="vp-main"><strong>${esc(st.v.label)}</strong><span class="hint">Voucher <span class="mono">${esc(st.v.code)}</span>${st.count > 1 ? ` · ${st.count} voucher aktif` : ""} · harga otomatis turun saat membeli</span></div>
+        <div class="vp-time"><small data-vp-lbl></small><b class="mono" data-vp-cd></b></div>`;
+    }
+    el.querySelector("[data-vp-lbl]").textContent = cd ? "Berakhir dalam" : "Berlaku";
+    el.querySelector("[data-vp-cd]").textContent = cd ? cd.long : "Tanpa batas";
+    el.classList.toggle("urgent", left !== null && left < 3600_000);
+  });
+}
+export async function refreshVoucherBadge() {
+  if (vBusy) return; vBusy = true;
+  try {
+    if (!currentSession()) { vState = null; return; }
+    const { data } = await get("/api/discounts/mine");
+    vState = pickVoucher(data);
+  } catch { /* abaikan: badge opsional */ }
+  finally { vBusy = false; paintVoucher(); }
+}
+function startVoucherBadge() {
+  paintVoucher();
+  if (vTimer || !currentSession()) return;
+  refreshVoucherBadge();
+  vTimer = appInterval(() => { if (!document.hidden) paintVoucher(); }, 1000);
+  vFetchTimer = appInterval(() => { if (!document.hidden) refreshVoucherBadge(); }, 120000);
+  appDocOn("visibilitychange", () => { if (!document.hidden) refreshVoucherBadge(); });
+}
+
 function renderShell(active, title) {
   const s = currentSession();
   const host = $("#app");
@@ -485,9 +547,9 @@ function renderShell(active, title) {
       <main class="content" id="main">${content}</main>
     </div>
     <nav class="bottom-nav" aria-label="Navigasi bawah"><span class="bn-indicator" style="transform:translateX(${Math.max(bActive, 0) * 100}%);${bActive < 0 ? "opacity:0" : ""}"></span>
-      ${BOTTOM.map((b, i) => `<a href="${b.href}" class="bn-item ${i === bActive ? "active" : ""}" data-bn="${i}">${icon(b.icon)}<span>${b.label}</span></a>`).join("")}</nav>
+      ${BOTTOM.map((b, i) => `<a href="${b.href}" class="bn-item ${i === bActive ? "active" : ""}" data-bn="${i}">${icon(b.icon)}<span>${b.label}</span>${b.id === "home" ? `<span class="bn-disc" data-bn-disc hidden></span>` : ""}</a>`).join("")}</nav>
   </div>`;
-  startRatingBadge();
+  startRatingBadge(); startVoucherBadge();
   // Konten statis dipindah ke dalam shell: elemen lama yang sudah diamati sudah terlepas dari DOM,
   // jadi daftarkan ulang agar judul, kotak pencarian, dll. tidak tertinggal transparan.
   $$("#main .reveal[data-obs]:not(.in)").forEach((el) => delete el.dataset.obs);
@@ -625,7 +687,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
   "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1, "rating.html": 1 };
-const MOD = { products: "./products.js?v=20261214v", product: "./products.js?v=20261214v", smm: "./smm.js?v=20261214p", nokos: "./nokos.js", rating: "./ratings.js?v=20261214a" };
+const MOD = { products: "./products.js?v=20261215a", product: "./products.js?v=20261215a", smm: "./smm.js?v=20261214p", nokos: "./nokos.js", rating: "./ratings.js?v=20261214a" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -738,9 +800,9 @@ function setupSpa() {
 
 /* ------------------------------------------------------------------ boot */
 const PAGES = {
-  landing: () => import("./products.js?v=20261214v").then((m) => m.initLanding()),
-  products: () => import("./products.js?v=20261214v").then((m) => m.initProducts()),
-  product: () => import("./products.js?v=20261214v").then((m) => m.initProductDetail()),
+  landing: () => import("./products.js?v=20261215a").then((m) => m.initLanding()),
+  products: () => import("./products.js?v=20261215a").then((m) => m.initProducts()),
+  product: () => import("./products.js?v=20261215a").then((m) => m.initProductDetail()),
   login: () => import("./pages.js").then((m) => m.initLogin()),
   dashboard: () => import("./pages.js").then((m) => m.initDashboard()),
   transactions: () => import("./pages.js").then((m) => m.initTransactions()),
