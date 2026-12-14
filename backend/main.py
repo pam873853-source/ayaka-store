@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from api_keys import api_usage_logger  # noqa: E402
 from config import get_settings  # noqa: E402
 from middleware import RequestContextMiddleware, install_error_handlers, ok  # noqa: E402
-from routes import admin, ai, auth, catalog, me, nokos as nokos_routes, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
+from routes import admin, ai, auth, catalog, discounts as discount_routes, me, nokos as nokos_routes, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
@@ -28,6 +28,11 @@ async def lifespan(_: FastAPI):
         ensure_order_payment_columns()
     except Exception as exc:  # jangan gagalkan startup; kolom juga ada di schema.sql
         logging.getLogger("ayaka").warning("Migrasi kolom pembayaran gagal: %s", exc)
+    try:
+        import discounts
+        discounts.ensure_tables()
+    except Exception as exc:
+        logging.getLogger("ayaka").warning("Tabel kode diskon gagal dibuat: %s", exc)
     try:
         from seed import bootstrap_admin
         logging.getLogger("ayaka").info(bootstrap_admin())
@@ -53,6 +58,8 @@ for r in (system, public, auth, catalog, me, topup, ai, admin, public_v1, smm_ro
 app.include_router(topup.webhook_router)
 app.include_router(smm_routes.admin_router)
 app.include_router(nokos_routes.admin_router)
+app.include_router(discount_routes.router)
+app.include_router(discount_routes.admin_router)
 
 
 @app.get("/api/health")

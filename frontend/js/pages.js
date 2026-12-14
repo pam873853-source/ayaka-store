@@ -311,6 +311,56 @@ export async function initStatistics() {
 }
 
 /* =================================================================== TOP UP SALDO */
+/* =================================================================== REDEEM CODE */
+const VOUCHER_STATE = { AVAILABLE: ["Bisa dipakai", "success"], USED: ["Sudah dipakai", "disabled"], EXPIRED: ["Kedaluwarsa", "failed"],
+  EXHAUSTED: ["Kuota habis", "failed"], DISABLED: ["Nonaktif", "disabled"] };
+export async function initRedeem() {
+  main().innerHTML = pageHead("Redeem Code", "Tukarkan kode diskon AYAKA untuk memotong harga pembelian produk.") + `
+    <section class="card stack reveal redeem-card">
+      <div class="row" style="gap:.8rem;align-items:center"><span class="redeem-ic">${icon("gift")}</span>
+        <div><h3 class="h3" style="margin:0">Punya kode diskon?</h3><p class="hint" style="margin:.2rem 0 0">Contoh format: <span class="mono">AYAKA-7KQ2M9XP</span></p></div></div>
+      <form id="redeem-form" class="redeem-form" novalidate>
+        <div class="field" style="flex:1;min-width:0;margin:0"><label class="sr-only" for="redeem-code">Kode diskon</label>
+          <input class="input mono" id="redeem-code" name="discount_code" placeholder="AYAKA-XXXXXXXX" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" required style="text-transform:uppercase;letter-spacing:.06em"><div class="field-error"></div></div>
+        <button class="btn btn-primary" type="submit">${icon("check")} Tukarkan</button>
+      </form>
+      <div id="redeem-result"></div>
+    </section>
+    <section class="card stack reveal"><div class="row-between"><h3 class="h3">Voucher saya</h3><span class="hint">Kode dipakai saat checkout produk</span></div><div id="voucher-list"></div></section>`;
+  const form = $("#redeem-form"), input = $("#redeem-code"), list = $("#voucher-list");
+  const useHref = (v) => (v.category_slug ? `products.html?category=${encodeURIComponent(v.category_slug)}` : "products.html");
+  const card = (v) => { const [lbl, tone] = VOUCHER_STATE[v.state] || [v.state, "plain"]; const ok = v.state === "AVAILABLE";
+    return `<div class="voucher ${ok ? "" : "off"}"><div class="voucher-main"><span class="voucher-code mono">${esc(v.code)}</span>
+      <span class="voucher-label">${esc(v.label)}</span>
+      <span class="hint">${v.category_slug ? `Khusus ${esc(v.category_slug.replace(/-/g, " "))} · ` : "Semua produk · "}${v.expires_at ? `Berlaku s.d. ${dt(v.expires_at)}` : "Tanpa batas waktu"}</span></div>
+      <div class="voucher-side"><span class="badge ${tone}">${lbl}</span>${ok ? `<div class="row" style="gap:.4rem"><button class="btn btn-sm" data-copy-code="${esc(v.code)}" aria-label="Salin kode">${icon("copy")}</button><a class="btn btn-sm btn-primary" data-use-code="${esc(v.code)}" href="${useHref(v)}">Pakai</a></div>` : ""}</div></div>`; };
+  const load = async () => {
+    try { const { data } = await get("/api/discounts/mine");
+      list.innerHTML = data.length ? `<div class="voucher-grid">${data.map(card).join("")}</div>` : emptyState("Belum ada voucher", "Kode yang Anda tukarkan akan tersimpan di sini.", "gift");
+    } catch (e) { list.innerHTML = emptyState("Gagal memuat voucher", e.message, "alert"); }
+  };
+  list.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-copy-code]"); if (c) { copyText(c.dataset.copyCode); return; }
+    const u = e.target.closest("[data-use-code]"); if (u) sessionStorage.setItem("ayaka_voucher", u.dataset.useCode);
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = input.value.replace(/\s+/g, "").toUpperCase(); input.value = code;
+    if (code.length < 4) { showFieldErrors(form, { details: [{ field: "discount_code", message: "Masukkan kode diskon" }] }); return; }
+    const btn = form.querySelector("button"); setLoading(btn, true, "Memeriksa…");
+    try {
+      const { data: v } = await post("/api/discounts/redeem", { code });
+      sessionStorage.setItem("ayaka_voucher", v.code);
+      $("#redeem-result").innerHTML = `<div class="notice success">${icon("check")}<span><b class="mono">${esc(v.code)}</b> ${v.already_claimed ? "sudah ada di akun Anda" : "berhasil ditukarkan"} — ${esc(v.label)}. Kode otomatis terisi saat checkout. <a href="${useHref(v)}" data-use-code="${esc(v.code)}">Belanja sekarang</a></span></div>`;
+      toast("Kode diterima", v.label, "success"); input.value = ""; load();
+    } catch (err) { $("#redeem-result").innerHTML = ""; showFieldErrors(form, err); toastError(err); }
+    finally { setLoading(btn, false); }
+  });
+  $("#redeem-result").addEventListener("click", (e) => { const u = e.target.closest("[data-use-code]"); if (u) sessionStorage.setItem("ayaka_voucher", u.dataset.useCode); });
+  const pre = new URLSearchParams(location.search).get("code"); if (pre) input.value = pre.toUpperCase().slice(0, 40);
+  observeReveal(); load();
+}
+
 export async function initTopup() {
   main().innerHTML = pageHead("Top Up Saldo", "Isi saldo akun lewat QRIS — saldo bertambah otomatis setelah pembayaran diterima.") + `<div id="topup-body" class="stack"></div>`;
   const body = $("#topup-body");

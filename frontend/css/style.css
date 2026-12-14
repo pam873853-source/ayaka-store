@@ -850,3 +850,27 @@ html.spa-enter #main .reveal { opacity: 1; transform: none; transition: none; }
 .nk-card .badge svg { width: 12px; height: 12px; margin-right: .25rem; vertical-align: -1px; }
 .nk-field .spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 @media (max-width: 560px) { .nk-steps { grid-template-columns: 1fr 1fr 1fr; gap: .35rem; } .nk-step { padding: .5rem; gap: .4rem; } .nk-num { width: 22px; height: 22px; } .nk-step strong { font-size: .78rem; } }
+
+/* ------------------------------------------------------------------ redeem code / voucher */
+.redeem-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent, var(--text)) 12%, transparent); color: var(--accent, var(--text)); }
+.redeem-ic svg { width: 22px; height: 22px; }
+.redeem-form { display: flex; gap: .6rem; align-items: flex-start; flex-wrap: wrap; }
+.redeem-form .btn { height: 44px; }
+.notice.success { color: var(--text); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+.notice.success svg { color: var(--ok); }
+.voucher-grid { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.voucher { position: relative; display: flex; justify-content: space-between; gap: .8rem; padding: .9rem 1rem; border: 1px dashed color-mix(in srgb, var(--ok) 45%, var(--border)); border-radius: var(--r-sm); background: var(--bg); }
+.voucher.off { border-color: var(--border); opacity: .7; }
+.voucher-main { display: grid; gap: .2rem; min-width: 0; }
+.voucher-code { font-weight: 700; font-size: .98rem; letter-spacing: .04em; white-space: nowrap; }
+.voucher-label { font-size: .88rem; }
+.voucher-side { display: grid; gap: .5rem; justify-items: end; align-content: space-between; flex: none; }
+.discount-row { display: flex; gap: .5rem; }
+.discount-row .input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .05em; }
+.discount-applied { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .55rem .75rem; border-radius: var(--r-sm); border: 1px dashed color-mix(in srgb, var(--ok) 50%, var(--border)); font-size: .86rem; }
+.discount-applied b { color: var(--ok); }
+.price-strike { text-decoration: line-through; color: var(--faint); font-size: .85rem; margin-right: .35rem; font-weight: 500; }
+.discount-applied svg, .voucher-link svg { width: 16px; height: 16px; vertical-align: -3px; flex: none; }
+.discount-applied > span { display: inline-flex; gap: .35rem; align-items: center; flex-wrap: wrap; min-width: 0; }
+.voucher-link { display: inline-flex; align-items: center; gap: .3rem; margin-top: .35rem; }
+input.mono::placeholder { text-transform: none; letter-spacing: normal; }

@@ -2,12 +2,12 @@
 import { get, patch, post, del, upload } from "./api.js";
 import { POLL_STATS_MS } from "./config.js";
 import { changePassword, currentSession, isAdmin, login, logout } from "./auth.js";
-import { goBack, $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, dt, emptyState, esc, icon, loadChartJs, logo,
+import { goBack, $, $$, ago, avatar, badge, brand, chartTheme, confirmDialog, copyText, dt, emptyState, esc, icon, loadChartJs, logo,
          modal, num, observeReveal, rupiah, setLoading, showFieldErrors, smoothScrollNavs, themeSwitcher, toast, toastError } from "./app.js";
 
 const MENU = [
   ["dashboard", "Admin Dashboard", "dashboard"], ["products", "Manage Products", "package"], ["app-premium", "App Premium", "app"],
-  ["game-topup", "Game Top Up", "game"], ["smm", "SMM Provider", "smm"], ["nokos", "Nokos · REXYZ", "phone"], ["restock", "Restock", "layers"],
+  ["game-topup", "Game Top Up", "game"], ["smm", "SMM Provider", "smm"], ["nokos", "Nokos · REXYZ", "phone"], ["restock", "Restock", "layers"], ["discounts", "Kode Diskon", "gift"],
   ["orders", "Transactions", "receipt"], ["users", "Users", "users"], ["stats", "Statistics", "chart"],
   ["maintenance", "Maintenance", "wrench"], ["api", "API Management", "key"], ["settings", "Settings", "settings"],
 ];
@@ -133,7 +133,7 @@ async function toggleMaintenance(on, message) {
   } catch (err) { mtBusy = false; if (mtState) applyMaintenanceUI(mtState); toastError(err); }
 }
 const VIEWS = { dashboard: vDashboard, products: () => vProducts(null), "app-premium": () => vCatalog("app-premium"), "game-topup": () => vCatalog("game-topup"),
-  smm: vSmm, nokos: vNokos, restock: vRestock, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
+  smm: vSmm, nokos: vNokos, restock: vRestock, discounts: vDiscounts, orders: vOrders, users: vUsers, stats: vStats, maintenance: vMaintenance, api: vApi, settings: vSettings };
 async function route() {
   const gen = ++routeGen;
   const id = (location.hash.slice(1) || "dashboard").split("?")[0];
@@ -488,6 +488,80 @@ function productModal(p, reload, cat, focusPkg = false) {
 }
 
 /* ------------------------------------------------------------------ restock */
+/* ------------------------------------------------------------------ kode diskon / redeem code */
+const CATS = [["", "Semua produk"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"]];
+async function vDiscounts(q = "") {
+  const g = routeGen;
+  const { data: rows, meta } = await get(`/api/admin/discounts?per_page=200${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  if (g !== routeGen) return;
+  const fmtVal = (d) => (d.kind === "PERCENT" ? `${d.value}%${d.max_discount ? ` · maks ${rupiah(d.max_discount)}` : ""}` : rupiah(d.value));
+  const usage = (d) => `${num(d.used_count)} / ${d.max_uses == null ? "∞" : num(d.max_uses)}`;
+  const expired = (d) => d.expires_at && new Date(d.expires_at) <= new Date();
+  main().innerHTML = head("Kode Diskon", "Buat kode acak AYAKA-XXXXXXXX untuk memotong harga. Pelanggan menukarkan kode di menu Redeem Code lalu memakainya saat checkout; potongan dihitung di server.") + `
+    <section class="card stack"><h3 class="h3">Generate kode</h3>
+      <form id="dg" class="form-grid" novalidate style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+        <div class="field"><label for="dg-count">Jumlah kode</label><input class="input" id="dg-count" name="count" type="number" min="1" max="200" value="1" required><div class="field-error"></div></div>
+        <div class="field"><label for="dg-kind">Jenis potongan</label><select class="select" id="dg-kind" name="kind"><option value="PERCENT">Persen (%)</option><option value="FIXED">Nominal (Rp)</option></select></div>
+        <div class="field"><label for="dg-value" data-val-label>Besar diskon (%)</label><input class="input" id="dg-value" name="value" type="number" min="1" step="any" value="10" required><div class="field-error"></div></div>
+        <div class="field" data-maxd><label for="dg-maxd">Maks potongan (Rp, opsional)</label><input class="input" id="dg-maxd" name="max_discount" type="number" min="1" placeholder="mis. 20000"><div class="field-error"></div></div>
+        <div class="field"><label for="dg-min">Min. belanja (Rp)</label><input class="input" id="dg-min" name="min_purchase" type="number" min="0" value="0"><div class="field-error"></div></div>
+        <div class="field"><label for="dg-uses">Kuota pemakaian per kode</label><input class="input" id="dg-uses" name="max_uses" type="number" min="1" value="1" placeholder="kosong = tanpa batas"><div class="field-error"></div></div>
+        <div class="field"><label for="dg-pul">Batas per pengguna</label><input class="input" id="dg-pul" name="per_user_limit" type="number" min="1" value="1" required><div class="field-error"></div></div>
+        <div class="field"><label for="dg-cat">Berlaku untuk</label><select class="select" id="dg-cat" name="category_slug">${CATS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>
+        <div class="field"><label for="dg-exp">Kedaluwarsa (opsional)</label><input class="input" id="dg-exp" name="expires_at" type="datetime-local"><div class="field-error"></div></div>
+        <div class="field"><label for="dg-custom">Kode kustom (opsional)</label><input class="input mono" id="dg-custom" name="custom_code" maxlength="40" placeholder="kosong = acak AYAKA-…" style="text-transform:uppercase"><div class="field-error"></div></div>
+        <div class="field"><label for="dg-note">Catatan</label><input class="input" id="dg-note" name="note" maxlength="200" placeholder="mis. Promo akhir tahun"></div>
+        <div class="field" style="align-self:end"><button class="btn btn-primary btn-block" type="submit">${icon("gift")} Generate</button></div>
+      </form></section>
+    <section class="card stack"><div class="row-between wrap"><h3 class="h3">Daftar kode <span class="faint">(${num(meta?.total ?? rows.length)})</span></h3>
+      <form id="ds" class="row" style="gap:.4rem"><input class="input" name="q" placeholder="Cari kode / catatan / batch" value="${esc(q)}" style="min-width:220px"><button class="btn" type="submit">${icon("search")}</button></form></div>
+      ${rows.length ? table(["Kode", "Potongan", "Berlaku", "#Terpakai", "Status", "Catatan", ""], rows.map((d) => `<tr>
+        <td class="mono"><b>${esc(d.code)}</b> <button class="btn btn-ghost btn-icon btn-sm" data-copy="${esc(d.code)}" aria-label="Salin">${icon("copy")}</button></td>
+        <td>${esc(fmtVal(d))}${d.min_purchase ? `<br><small class="faint">min. ${rupiah(d.min_purchase)}</small>` : ""}</td>
+        <td>${esc((CATS.find((c) => c[0] === (d.category_slug || "")) || [0, d.category_slug])[1])}${d.expires_at ? `<br><small class="faint">s.d. ${dt(d.expires_at)}</small>` : ""}</td>
+        <td class="num">${usage(d)}</td>
+        <td>${expired(d) ? `<span class="badge expired">KEDALUWARSA</span>` : statusBadge(d.is_active)}</td><td>${esc(d.note || "—")}</td>
+        <td><div class="row" style="gap:.3rem;flex-wrap:nowrap"><button class="btn btn-sm" data-uses="${esc(d.id)}" data-code="${esc(d.code)}" title="Riwayat pemakaian" aria-label="Riwayat pemakaian">${icon("receipt")}</button>
+          <button class="btn btn-sm" data-toggle="${esc(d.id)}" data-on="${d.is_active ? 1 : 0}">${d.is_active ? "Matikan" : "Aktifkan"}</button>
+          <button class="btn btn-sm btn-ghost" data-del="${esc(d.id)}" data-code="${esc(d.code)}" aria-label="Hapus">${icon("trash")}</button></div></td></tr>`))
+      : emptyState("Belum ada kode diskon", "Generate kode pertama lewat form di atas.", "gift")}</section>`;
+  const f = $("#dg");
+  const syncKind = () => { const pct = f.kind.value === "PERCENT"; $("[data-val-label]").textContent = pct ? "Besar diskon (%)" : "Besar potongan (Rp)"; f.value.max = pct ? "100" : ""; $("[data-maxd]").style.display = pct ? "" : "none"; };
+  f.kind.addEventListener("change", syncKind); syncKind();
+  f.custom_code.addEventListener("input", () => { if (f.custom_code.value) f.count.value = 1; f.count.disabled = !!f.custom_code.value; });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (!f.reportValidity()) return; const b = f.querySelector("[type=submit]"); setLoading(b, true, "Membuat…");
+    const n = (v) => (v === "" ? null : Number(v));
+    try {
+      const { data } = await post("/api/admin/discounts", { count: Number(f.count.value) || 1, kind: f.kind.value, value: Number(f.value.value),
+        max_discount: f.kind.value === "PERCENT" ? n(f.max_discount.value) : null, min_purchase: Number(f.min_purchase.value) || 0,
+        max_uses: n(f.max_uses.value), per_user_limit: Number(f.per_user_limit.value) || 1, category_slug: f.category_slug.value || null,
+        expires_at: f.expires_at.value ? new Date(f.expires_at.value).toISOString() : null, note: f.note.value.trim() || null,
+        custom_code: f.custom_code.value.trim().toUpperCase() || null });
+      const list = data.map((d) => d.code).join("\n");
+      const m = modal({ title: `${data.length} kode diskon dibuat`, body: `<div class="stack"><p class="muted">${esc(data[0]?.label || "")}. Bagikan kode ke pelanggan — mereka menukarkannya di menu Redeem Code.</p>
+        <textarea class="input mono" rows="${Math.min(10, data.length + 1)}" readonly style="resize:vertical">${esc(list)}</textarea></div>`,
+        foot: `<button class="btn" data-close>Tutup</button><button class="btn btn-primary" data-copy-all>${icon("copy")} Salin semua</button>` });
+      m.root.querySelector("[data-copy-all]").addEventListener("click", () => copyText(list));
+      vDiscounts(q);
+    } catch (err) { showFieldErrors(f, err); toastError(err); } finally { setLoading(b, false); }
+  });
+  $("#ds").addEventListener("submit", (e) => { e.preventDefault(); vDiscounts(e.target.q.value.trim()); });
+  main().addEventListener("click", async function onClick(e) {
+    if (g !== routeGen) { main().removeEventListener("click", onClick); return; }
+    const c = e.target.closest("[data-copy]"); if (c) { copyText(c.dataset.copy); return; }
+    const t = e.target.closest("[data-toggle]");
+    if (t) { setLoading(t, true); try { await patch(`/api/admin/discounts/${t.dataset.toggle}`, { is_active: t.dataset.on !== "1" }); toast("Status kode diperbarui", "", "success"); main().removeEventListener("click", onClick); vDiscounts(q); } catch (err) { toastError(err); setLoading(t, false); } return; }
+    const d = e.target.closest("[data-del]");
+    if (d) { if (!(await confirmDialog("Hapus kode?", `Kode ${d.dataset.code} akan dihapus permanen.`, "Hapus", true))) return;
+      try { await del(`/api/admin/discounts/${d.dataset.del}`); toast("Kode dihapus", d.dataset.code, "success"); main().removeEventListener("click", onClick); vDiscounts(q); } catch (err) { toastError(err); } return; }
+    const u = e.target.closest("[data-uses]");
+    if (u) { try { const { data } = await get(`/api/admin/discounts/${u.dataset.uses}/redemptions`);
+      modal({ title: `Pemakaian ${u.dataset.code}`, wide: true, body: data.length ? table(["Waktu", "Pengguna", "Pesanan", "Status", "#Harga", "#Potongan"], data.map((r) => `<tr><td>${dt(r.created_at)}</td><td>${esc(r.username)}</td><td class="mono">${esc(r.order_number)}</td><td>${badge(r.status)}</td><td class="num">${rupiah(r.subtotal)}</td><td class="num">−${rupiah(r.amount)}</td></tr>`)) : emptyState("Belum dipakai", "Kode ini belum digunakan di pesanan mana pun.", "gift") });
+    } catch (err) { toastError(err); } }
+  });
+}
+
 async function vRestock() {
   const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const [{ data: prods }, { data: moves }] = await Promise.all([get("/api/admin/products"), get("/api/admin/stock/movements?limit=50")]);

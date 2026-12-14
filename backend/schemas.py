@@ -140,6 +140,7 @@ class OrderIn(Strict):
     target: dict[str, str] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9_\-:.]+$")
+    discount_code: str | None = Field(default=None, max_length=40)
 
     @field_validator("target")
     @classmethod

@@ -146,6 +146,9 @@ def ser_order(o: Order, admin: bool = False) -> dict:
         "failure_reason": o.failure_reason, "created_at": o.created_at, "updated_at": o.updated_at,
         "completed_at": o.completed_at,
     }
+    sub = sum((Decimal(i.subtotal) for i in o.items), Decimal(0))
+    if sub > Decimal(o.total_amount or 0):
+        d["subtotal"], d["discount_amount"] = money(sub), money(sub - Decimal(o.total_amount or 0))
     if o.provider_order:
         po = o.provider_order
         d["provider"] = {"status": po.status, "start_count": po.start_count, "remains": po.remains}
@@ -319,7 +322,8 @@ def _validate_target(product: Product, target: dict[str, str]) -> dict[str, str]
 
 def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantity: int, target: dict[str, str],
                  note: str | None, source: str = "WEB", api_key_id: uuid.UUID | None = None,
-                 idempotency_key: str | None = None, payment_method: str = "BALANCE") -> Order:
+                 idempotency_key: str | None = None, payment_method: str = "BALANCE",
+                 discount_code: str | None = None) -> Order:
     """Membuat pesanan secara atomik.
 
     Urutan: validasi maintenance → produk/paket/kuantitas/target → kunci baris user (FOR UPDATE) → cek saldo
@@ -348,7 +352,13 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
     total = compute_total(pkg, quantity)
     if total <= 0:
         raise AppError("PRICE_NOT_CONFIGURED", "Harga paket belum dikonfigurasi admin", 409)
-    pay_qris = payment_method == "QRIS"
+    subtotal, discount_amt = total, Decimal(0)
+    if discount_code and discount_code.strip():
+        import discounts
+        # Pratinjau validasi (tanpa kunci) agar error kode tampil sebelum stok/saldo disentuh
+        discount_amt = Decimal(str(discounts.preview(db, discount_code, user_id, product.category.slug, subtotal)["discount"]))
+        total = subtotal - discount_amt
+    pay_qris = payment_method == "QRIS" and total > 0   # total 0 (diskon 100%) → langsung lunas
     if pay_qris:
         try:
             dynamic_payload(total)   # validasi payload QRIS sebelum pesanan dibuat
@@ -386,12 +396,20 @@ def create_order(db: Session, user_id: uuid.UUID, package_id: uuid.UUID, quantit
         db.add(order)
         db.flush()
 
+        if discount_code and discount_code.strip():
+            import discounts
+            # Kunci baris kode (FOR UPDATE) lalu validasi ulang → aman dari pemakaian ganda bersamaan
+            drow, amt = discounts.reserve(db, discount_code, user.id, product.category.slug, subtotal)
+            if amt != discount_amt:
+                raise AppError("DISCOUNT_CHANGED", "Kode diskon berubah. Muat ulang lalu coba lagi.", 409)
+            discounts.record(db, drow, user.id, order.id, amt, subtotal)
+
         if product.track_stock:
             change_stock(db, pkg, -quantity, "SALE", f"Pesanan {order.order_number}", order_id=order.id)
 
         db.add(OrderItem(order_id=order.id, package_id=pkg.id, package_name=pkg.name, pricing_mode=pkg.pricing_mode,
-                         unit_price=pkg.price, quantity=quantity, subtotal=total))
-        if not pay_qris:
+                         unit_price=pkg.price, quantity=quantity, subtotal=subtotal))
+        if not pay_qris and total > 0:
             _ledger(db, user, -total, "PURCHASE", order.id, f"Pembelian {product.name} — {pkg.name}")
         db.add(TransactionLog(order_id=order.id, from_status=None, to_status="PENDING", actor_id=user.id,
                               actor_type="API" if source == "API" else "USER",
@@ -456,6 +474,8 @@ def set_order_status(db: Session, order: Order, new_status: str, actor_id: uuid.
     if new_status in ("FAILED", "CANCELLED"):
         order.failure_reason = clean_text(reason, 1000) or ("Dibatalkan" if new_status == "CANCELLED" else "Gagal diproses")
         _refund(db, order, Decimal(1), order.failure_reason, actor_id)
+        import discounts
+        discounts.release(db, order.id)   # kuota kode diskon dikembalikan
     if new_status == "SUCCESS" and partial_refund_ratio and partial_refund_ratio > 0:
         _refund(db, order, partial_refund_ratio, "Sebagian tidak terkirim (partial)", actor_id)
     if new_status in TERMINAL:

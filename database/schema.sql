@@ -700,3 +700,42 @@ INSERT INTO system_settings (key, value) VALUES
   ('smm', '{"markup_percent": 0, "sync_minutes": 5, "enabled": true}'::jsonb),
   ('whatsapp_channel', '{"enabled": true, "url": "https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o", "title": "Gabung Saluran WhatsApp AYAKA STORE", "message": "Dapatkan info produk baru, promo, dan pengumuman layanan lebih cepat langsung dari WhatsApp."}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
+
+-- ------------------------------------------------------------------ kode diskon / redeem code
+-- (juga dibuat otomatis oleh backend/discounts.py saat startup)
+CREATE TABLE IF NOT EXISTS discount_codes (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code            varchar(40) NOT NULL UNIQUE,
+  kind            varchar(8)  NOT NULL CHECK (kind IN ('PERCENT','FIXED')),
+  value           numeric(14,2) NOT NULL CHECK (value > 0),
+  max_discount    numeric(14,2),
+  min_purchase    numeric(14,2) NOT NULL DEFAULT 0,
+  max_uses        integer,
+  per_user_limit  integer NOT NULL DEFAULT 1,
+  used_count      integer NOT NULL DEFAULT 0,
+  category_slug   varchar(60),
+  expires_at      timestamptz,
+  is_active       boolean NOT NULL DEFAULT true,
+  note            varchar(200),
+  batch           varchar(20),
+  created_by      uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS discount_claims (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code_id     uuid NOT NULL REFERENCES discount_codes(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  claimed_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (code_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS discount_redemptions (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code_id     uuid NOT NULL REFERENCES discount_codes(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  order_id    uuid NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  amount      numeric(14,2) NOT NULL,
+  subtotal    numeric(14,2) NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_discount_redemptions_code_user ON discount_redemptions (code_id, user_id);
+CREATE INDEX IF NOT EXISTS ix_discount_claims_user ON discount_claims (user_id, claimed_at DESC);

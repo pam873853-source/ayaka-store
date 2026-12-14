@@ -10,6 +10,7 @@ const appDocOn = document.addEventListener.bind(document);
 
 /* ------------------------------------------------------------------ ikon SVG (stroke, 24px) */
 const P = {
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   app: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/>',
@@ -356,7 +357,7 @@ export function recordNav() {
 const PARENT = {
   product: () => { const c = new URLSearchParams(location.search).get("category"); return c ? `products.html?category=${encodeURIComponent(c)}` : "products.html"; },
   products: () => (new URLSearchParams(location.search).get("category") ? "products.html" : "dashboard.html"),
-  smm: () => "products.html", nokos: () => "products.html", topup: () => "transactions.html", settings: () => "profile.html",
+  smm: () => "products.html", nokos: () => "products.html", topup: () => "transactions.html", redeem: () => "dashboard.html", settings: () => "profile.html",
   docs: () => "settings.html", chat: () => "dashboard.html",
   admin: () => ((location.hash.slice(1) || "dashboard").split("?")[0] !== "dashboard" ? "admin.html#dashboard" : "dashboard.html"),
 };
@@ -422,6 +423,7 @@ export const NAV = [
   { id: "nokos", label: "Nokos", icon: "phone", href: "nokos.html", badge: "Baru" },
   { group: "Akun" },
   { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Baru" },
+  { id: "redeem", label: "Redeem Code", icon: "gift", href: "redeem.html", badge: "Baru" },
   { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html" },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html" },
@@ -430,7 +432,7 @@ export const NAV = [
 const BOTTOM = [
   { id: "home", label: "Home", icon: "home", href: "dashboard.html", match: ["home", "dashboard"] },
   { id: "products", label: "Produk", icon: "package", href: "products.html", match: ["products", "app-premium", "game-topup", "smm-panel", "smm", "nokos", "product"] },
-  { id: "transactions", label: "Transaksi", icon: "receipt", href: "transactions.html", match: ["transactions", "topup"] },
+  { id: "transactions", label: "Transaksi", icon: "receipt", href: "transactions.html", match: ["transactions", "topup", "redeem"] },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html", match: ["statistics"] },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html", match: ["profile", "settings"] },
 ];
@@ -555,7 +557,7 @@ async function openNotificationOrder(id) {
     title: o.delivery_note ? `Akun pesanan ${o.order_number}` : `Pesanan ${o.order_number}`,
     body: `<div class="stack">
       <div class="row">${logo(o.product)}<div class="stack-sm" style="gap:.2rem"><strong>${esc(o.product?.name || "")}</strong><span>${badge(o.status)}</span></div></div>
-      <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd><dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
+      <dl class="kv"><dt>Paket</dt><dd>${esc(it.package_name || "")}</dd><dt>Jumlah</dt><dd>${num(it.quantity)}</dd>${o.discount_amount ? `<dt>Harga</dt><dd>${rupiah(o.subtotal)}</dd><dt>Diskon</dt><dd>−${rupiah(o.discount_amount)}</dd>` : ""}<dt>Total</dt><dd>${rupiah(o.total_amount)}</dd><dt>Dibuat</dt><dd>${dt(o.created_at)}</dd></dl>
       ${orderInfo ? `<div class="stack-sm" style="gap:.55rem">${orderInfo}</div>` : ""}
       ${o.delivery_note ? `<div class="stack-sm"><span class="label">Detail akun / pengiriman</span><div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(o.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button></div>`
         : `<div class="notice">${icon("info")}<span>Detail akun belum tersedia. Status pesanan masih ${esc(o.status)}.</span></div>`}
@@ -601,7 +603,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 /* ------------------------------------------------------------------ navigasi instan (tanpa reload) */
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
-  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1 };
+  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1 };
 const MOD = { products: "./products.js", product: "./products.js", smm: "./smm.js?v=20261214p", nokos: "./nokos.js" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
@@ -723,6 +725,7 @@ const PAGES = {
   transactions: () => import("./pages.js").then((m) => m.initTransactions()),
   statistics: () => import("./pages.js").then((m) => m.initStatistics()),
   topup: () => import("./pages.js").then((m) => m.initTopup()),
+  redeem: () => import("./pages.js").then((m) => m.initRedeem()),
   profile: () => import("./pages.js").then((m) => m.initProfile()),
   settings: () => import("./pages.js").then((m) => m.initSettings()),
   chat: () => import("./chat.js").then((m) => m.initChat()),

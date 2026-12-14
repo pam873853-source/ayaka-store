@@ -136,6 +136,8 @@ export async function initProductDetail() {
   if (!slug) { root.innerHTML = emptyState("Produk tidak ditemukan", "", "alert"); return; }
   root.innerHTML = `<div class="skeleton" style="height:120px;border-radius:14px"></div><div class="pd-layout"><div class="skeleton" style="height:360px;border-radius:14px"></div><div class="skeleton" style="height:360px;border-radius:14px"></div></div>`;
   let product = null, selected = null;
+  // Kode diskon: dipertahankan saat panel dirender ulang (ganti paket/jumlah). Harga final tetap dihitung server.
+  let discCode = sessionStorage.getItem("ayaka_voucher") || "", discInfo = null, discSeq = 0;
 
   const fetchProduct = async () => (await get(`/api/catalog/products/${encodeURIComponent(slug)}`)).data;
   try { product = await fetchProduct(); }
@@ -198,6 +200,11 @@ export async function initProductDetail() {
         ${pk.description ? `<p class="hint">${esc(pk.description)}</p>` : ""}
         ${qtyField}${fields}
         <div class="field"><label for="note">Catatan (opsional)</label><input class="input" id="note" name="note" maxlength="500" autocomplete="off"></div>
+        <div class="field"><label for="disc-code">Kode diskon (opsional)</label>
+          <div class="discount-row"><input class="input mono" id="disc-code" name="discount_code" placeholder="AYAKA-XXXXXXXX" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(discCode)}">
+            <button type="button" class="btn" data-disc-apply>${discInfo ? "Hapus" : "Pakai"}</button></div>
+          <div class="field-error"></div><div id="disc-box" aria-live="polite"></div>
+          <a class="hint voucher-link" href="redeem.html">${icon("gift")} Lihat voucher saya</a></div>
         ${qtyField && pk.pricing_mode !== "PER_1000" ? "" : `<div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>`}
         <button class="btn btn-primary btn-lg btn-block" type="submit" ${product.track_stock && pk.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${s ? "Beli Sekarang" : "Login untuk membeli"}</button>
         <p class="hint">Bayar dengan QRIS. QR bernominal otomatis muncul setelah menekan Beli Sekarang. Akun dikirim setelah pembayaran diverifikasi admin.</p>
@@ -210,9 +217,45 @@ export async function initProductDetail() {
       const tot = $("#total"); if (tot) tot.textContent = txt;
       // Tanpa baris Total: harga di kartu paket terpilih langsung mengikuti jumlah
       else { const pr = $(`input[name="package"][value="${CSS.escape(p.id)}"]`, form)?.closest(".pkg")?.querySelector(".pkg-price"); if (pr) pr.textContent = txt; }
+      renderDisc(t);
       return { p, q, t };
     };
+    const renderDisc = (t) => {
+      const box = $("#disc-box", form); if (!box) return;
+      if (!discInfo) { box.innerHTML = ""; return; }
+      if (discInfo.subtotal !== t && pvFor !== t && Number.isFinite(t)) { pvFor = t; box.innerHTML = `<div class="hint" style="margin-top:.4rem">Menghitung ulang diskon…</div>`; schedulePreview(); return; }
+      box.innerHTML = `<div class="discount-applied" style="margin-top:.5rem"><span>${icon("check")} <span class="mono">${esc(discInfo.code)}</span><span class="hint" style="flex-basis:100%">${esc(discInfo.label)}</span></span><b>−${rupiah(discInfo.discount)}</b></div>
+        <div class="total-row" style="margin-top:.5rem"><span class="muted">Total bayar</span><span class="amount"><span class="price-strike">${rupiah(discInfo.subtotal)}</span>${rupiah(discInfo.total)}</span></div>`;
+    };
+    let pvTimer = 0, pvFor = null;
+    const schedulePreview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(() => applyDisc(true), 350); };
+    const applyDisc = async (silent = false) => {
+      const inp = $("#disc-code", form); if (!inp) return;
+      const code = inp.value.replace(/\s+/g, "").toUpperCase(); inp.value = code;
+      const fe = inp.closest(".field").querySelector(".field-error"); fe.textContent = ""; inp.classList.remove("invalid");
+      if (!code) { discInfo = null; discCode = ""; calc(); return; }
+      if (!currentSession()) { fe.textContent = "Login dulu untuk memakai kode diskon"; return; }
+      const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
+      const my = ++discSeq; const btn = form.querySelector("[data-disc-apply]");
+      if (!silent) setLoading(btn, true, "…");
+      try {
+        const { data } = await post("/api/discounts/preview", { code, package_id: p.id, quantity: q });
+        if (my !== discSeq) return;
+        discInfo = data; discCode = data.code; sessionStorage.setItem("ayaka_voucher", data.code);
+        if (!silent) toast("Kode diskon dipakai", `Hemat ${rupiah(data.discount)}`, "success");
+      } catch (err) {
+        if (my !== discSeq) return;
+        discInfo = null; fe.textContent = err.message; inp.classList.add("invalid");
+      } finally { if (!silent) setLoading(btn, false); if (my === discSeq && btn) btn.textContent = discInfo ? "Hapus" : "Pakai"; calc(); }
+    };
+    form.querySelector("[data-disc-apply]").addEventListener("click", () => {
+      if (discInfo) { discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); $("#disc-code", form).value = ""; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); return; }
+      applyDisc();
+    });
+    $("#disc-code", form).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyDisc(); } });
+    $("#disc-code", form).addEventListener("input", () => { if (discInfo) { discInfo = null; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); } });
     calc();
+    if (discCode && !discInfo && currentSession()) applyDisc(true);
     form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
     const qtyEl = $("#qty", form);
     const syncStepper = () => {
@@ -242,7 +285,9 @@ export async function initProductDetail() {
       setLoading(btn, true, "Membuat QR…");
       try {
         const idem = "web-" + (crypto.randomUUID?.() || Date.now());
-        const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem });
+        const dcode = ($("#disc-code", form)?.value || "").replace(/\s+/g, "").toUpperCase() || null;
+        const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem, discount_code: dcode });
+        if (dcode) { discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); }
         if (order.qris) {
           qrisPaymentModal(order, order.qris);
         } else {
@@ -250,7 +295,7 @@ export async function initProductDetail() {
             ${order.delivery_note ? `<p class="muted">Akun premium Anda sudah dikirim. Simpan detail di bawah ini (juga tersimpan di Riwayat Transaksi).</p>
             <div class="secret-box" style="white-space:pre-wrap;word-break:break-word">${linkify(order.delivery_note)}</div><button class="btn btn-sm" data-copy-delivery style="justify-self:start">${icon("copy")} Salin detail akun</button>`
             : `<p class="muted">Pesanan Anda tercatat dengan status <strong>${esc(order.status)}</strong>. Pantau perubahan status di Riwayat Transaksi.</p>`}
-            <dl class="kv"><dt>Total</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
+            <dl class="kv">${order.discount_amount ? `<dt>Harga</dt><dd>${rupiah(order.subtotal)}</dd><dt>Diskon</dt><dd>−${rupiah(order.discount_amount)}</dd>` : ""}<dt>Total</dt><dd>${rupiah(order.total_amount)}</dd><dt>Waktu</dt><dd>${dt(order.created_at)}</dd></dl></div>`,
             foot: `<button class="btn" data-close>Tutup</button><a class="btn btn-primary" href="transactions.html?order=${esc(order.id)}">Lihat status</a>` });
           done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(order.delivery_note));
         }
