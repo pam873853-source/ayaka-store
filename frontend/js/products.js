@@ -136,18 +136,20 @@ export async function initProductDetail() {
   if (!slug) { root.innerHTML = emptyState("Produk tidak ditemukan", "", "alert"); return; }
   root.innerHTML = `<div class="skeleton" style="height:120px;border-radius:14px"></div><div class="pd-layout"><div class="skeleton" style="height:360px;border-radius:14px"></div><div class="skeleton" style="height:360px;border-radius:14px"></div></div>`;
   let product = null, selected = null;
-  // Kode diskon: dipertahankan saat panel dirender ulang (ganti paket/jumlah). Harga final tetap dihitung server.
-  let discCode = sessionStorage.getItem("ayaka_voucher") || "", discInfo = null, discSeq = 0;
-  // Kedaluwarsa kode diskon: saat waktunya habis, diskon dilepas dan harga kembali normal otomatis.
-  let discDeadline = 0, discTimer = 0, onDiscExpire = null;
+  // Diskon otomatis: voucher yang sudah ditukar di menu Redeem Code langsung menurunkan harga utama.
+  // Tidak ada kolom kode di halaman pembelian. Harga final tetap dihitung & divalidasi server.
+  let discInfo = null, discSeq = 0, discKey = "", onDiscChange = null;
+  const discCache = new Map();          // "paket:jumlah" -> hasil /api/discounts/auto (atau null)
+  // Kedaluwarsa voucher: saat waktunya habis, diskon dilepas dan harga kembali normal otomatis.
+  let discDeadline = 0, discTimer = 0;
   const clearDiscExpiry = () => { clearTimeout(discTimer); discTimer = 0; discDeadline = 0; };
   const checkDiscExpiry = () => {
     if (!discInfo || !discDeadline) return;
     const left = discDeadline - Date.now();
     if (left > 0) { clearTimeout(discTimer); discTimer = setTimeout(checkDiscExpiry, Math.min(left, 60_000)); return; }
-    const code = discInfo.code; clearDiscExpiry(); discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher");
-    toast("Kode diskon kedaluwarsa", `Masa berlaku ${code} sudah habis. Harga kembali normal.`, "info");
-    onDiscExpire?.(code);
+    clearDiscExpiry(); discInfo = null; discCache.clear(); discKey = "";
+    toast("Voucher kedaluwarsa", "Masa berlaku voucher sudah habis. Harga kembali normal.", "info");
+    onDiscChange?.();
   };
   const armDiscExpiry = (data) => {
     clearDiscExpiry();
@@ -218,11 +220,6 @@ export async function initProductDetail() {
         ${pk.description ? `<p class="hint">${esc(pk.description)}</p>` : ""}
         ${qtyField}${fields}
         <div class="field"><label for="note">Catatan (opsional)</label><input class="input" id="note" name="note" maxlength="500" autocomplete="off"></div>
-        <div class="field"><label for="disc-code">Kode diskon (opsional)</label>
-          <div class="discount-row"><input class="input mono" id="disc-code" name="discount_code" placeholder="AYAKA-XXXXXXXX" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(discCode)}">
-            <button type="button" class="btn" data-disc-apply>${discInfo ? "Hapus" : "Pakai"}</button></div>
-          <div class="field-error"></div><div id="disc-box" aria-live="polite"></div>
-          <a class="hint voucher-link" href="redeem.html">${icon("gift")} Lihat voucher saya</a></div>
         ${qtyField && pk.pricing_mode !== "PER_1000" ? "" : `<div class="total-row"><span class="muted">Total</span><span class="amount" id="total">—</span></div>`}
         <button class="btn btn-primary btn-lg btn-block" type="submit" ${product.track_stock && pk.stock <= 0 ? "disabled" : ""}>${icon("cart")} ${s ? "Beli Sekarang" : "Login untuk membeli"}</button>
         <p class="hint">Bayar dengan QRIS. QR bernominal otomatis muncul setelah menekan Beli Sekarang. Akun dikirim setelah pembayaran diverifikasi admin.</p>
@@ -231,57 +228,37 @@ export async function initProductDetail() {
     const calc = () => {
       const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
       const t = p.pricing_mode === "PER_1000" ? Math.ceil((p.price * q) / 1000) : p.price * q;
-      // Harga utama langsung menampilkan harga setelah diskon (tanpa baris harga baru terpisah)
-      const fin = discInfo && discInfo.subtotal === t ? discInfo.total : t;
+      // Harga utama langsung menampilkan harga setelah diskon voucher (tanpa kolom / baris tambahan)
+      const key = `${p.id}:${q}`;
+      const fin = discInfo && discKey === key && discInfo.subtotal === t ? discInfo.total : t;
       const txt = Number.isFinite(fin) ? rupiah(fin) : "—";
       const tot = $("#total"); if (tot) tot.textContent = txt;
       // Tanpa baris Total: harga di kartu paket terpilih langsung mengikuti jumlah
       else { const pr = $(`input[name="package"][value="${CSS.escape(p.id)}"]`, form)?.closest(".pkg")?.querySelector(".pkg-price"); if (pr) pr.textContent = txt; }
-      renderDisc(t);
-      return { p, q, t };
+      if (discKey !== key) scheduleAuto();
+      return { p, q, t, key };
     };
-    const renderDisc = (t) => {
-      const box = $("#disc-box", form); if (!box) return;
-      if (!discInfo) { box.innerHTML = ""; return; }
-      if (discInfo.subtotal !== t && pvFor !== t && Number.isFinite(t)) { pvFor = t; box.innerHTML = `<div class="hint" style="margin-top:.4rem">Menghitung ulang diskon…</div>`; schedulePreview(); return; }
-      box.innerHTML = `<div class="discount-applied" style="margin-top:.5rem"><span>${icon("check")} <span class="mono">${esc(discInfo.code)}</span><span class="hint" style="flex-basis:100%">${esc(discInfo.label)}</span></span><b>−${rupiah(discInfo.discount)}</b></div>`;
-    };
-    let pvTimer = 0, pvFor = null;
-    const schedulePreview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(() => applyDisc(true), 350); };
-    const applyDisc = async (silent = false) => {
-      const inp = $("#disc-code", form); if (!inp) return;
-      const code = inp.value.replace(/\s+/g, "").toUpperCase(); inp.value = code;
-      const fe = inp.closest(".field").querySelector(".field-error"); fe.textContent = ""; inp.classList.remove("invalid");
-      if (!code) { discInfo = null; discCode = ""; calc(); return; }
-      if (!currentSession()) { fe.textContent = "Login dulu untuk memakai kode diskon"; return; }
+    let autoTimer = 0;
+    const scheduleAuto = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => autoDisc(), 250); };
+    /** Ambil voucher terbaik milik pengguna untuk paket & jumlah saat ini. */
+    const autoDisc = async () => {
+      if (!currentSession() || !$("#order-form")) return null;
       const p = pkgs.find((x) => x.id === selected); const q = Number($("#qty", form)?.value || 1);
-      const my = ++discSeq; const btn = form.querySelector("[data-disc-apply]");
-      if (!silent) setLoading(btn, true, "…");
-      try {
-        const { data } = await post("/api/discounts/preview", { code, package_id: p.id, quantity: q });
-        if (my !== discSeq) return;
-        discInfo = data; discCode = data.code; sessionStorage.setItem("ayaka_voucher", data.code); armDiscExpiry(data);
-        if (!silent) toast("Kode diskon dipakai", `Hemat ${rupiah(data.discount)}`, "success");
-      } catch (err) {
-        if (my !== discSeq) return;
-        discInfo = null; clearDiscExpiry(); fe.textContent = err.message; inp.classList.add("invalid");
-      } finally { if (!silent) setLoading(btn, false); if (my === discSeq && btn) btn.textContent = discInfo ? "Hapus" : "Pakai"; calc(); }
-    };
-    form.querySelector("[data-disc-apply]").addEventListener("click", () => {
-      if (discInfo) { discInfo = null; discCode = ""; clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); $("#disc-code", form).value = ""; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); return; }
-      applyDisc();
-    });
-    $("#disc-code", form).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyDisc(); } });
-    $("#disc-code", form).addEventListener("input", () => { if (discInfo) { discInfo = null; clearDiscExpiry(); form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); } });
-    onDiscExpire = () => {
-      const inp = $("#disc-code", form); if (!inp) return;
-      inp.value = ""; inp.classList.remove("invalid");
-      const fe = inp.closest(".field").querySelector(".field-error"); if (fe) fe.textContent = "Kode diskon sudah kedaluwarsa";
-      const b = form.querySelector("[data-disc-apply]"); if (b) b.textContent = "Pakai";
+      const key = `${p.id}:${q}`; const my = ++discSeq;
+      let data = discCache.get(key);
+      if (data === undefined) {
+        try { data = (await post("/api/discounts/auto", { package_id: p.id, quantity: q })).data || null; }
+        catch { data = null; }
+        discCache.set(key, data);
+      }
+      if (my !== discSeq) return discInfo;
+      discInfo = data; discKey = key;
+      if (data) armDiscExpiry(data); else clearDiscExpiry();
       calc();
+      return data;
     };
+    onDiscChange = () => calc();
     calc();
-    if (discCode && !discInfo && currentSession()) applyDisc(true);
     form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
     const qtyEl = $("#qty", form);
     const syncStepper = () => {
@@ -311,9 +288,11 @@ export async function initProductDetail() {
       setLoading(btn, true, "Membuat QR…");
       try {
         const idem = "web-" + (crypto.randomUUID?.() || Date.now());
-        const dcode = ($("#disc-code", form)?.value || "").replace(/\s+/g, "").toUpperCase() || null;
+        // Pastikan diskon otomatis untuk paket/jumlah ini sudah dihitung sebelum membuat pesanan
+        const { key } = calc(); if (discKey !== key) { clearTimeout(autoTimer); await autoDisc(); }
+        const dcode = discInfo && discKey === key ? discInfo.code : null;
         const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem, discount_code: dcode });
-        if (dcode) { discInfo = null; discCode = ""; clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); }
+        if (dcode) { discInfo = null; discKey = ""; discCache.clear(); clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); }
         if (order.qris) {
           qrisPaymentModal(order, order.qris);
         } else {
@@ -326,7 +305,7 @@ export async function initProductDetail() {
           done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(order.delivery_note));
         }
         product = await fetchProduct(); renderPanel(); loadHistory();
-      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); if (String(err.code || "").startsWith("DISCOUNT_") && discInfo) { clearDiscExpiry(); discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); const b = form.querySelector("[data-disc-apply]"); if (b) b.textContent = "Pakai"; calc(); } if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
+      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); if (String(err.code || "").startsWith("DISCOUNT_")) { clearDiscExpiry(); discInfo = null; discKey = ""; discCache.clear(); calc(); } if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
     });
   };
 

@@ -77,6 +77,23 @@ def preview(body: PreviewIn, cu: CurrentUser = Depends(get_current_user), db: Se
     return ok(discounts.preview(db, body.code, cu.id, pkg.product.category.slug, compute_total(pkg, body.quantity)))
 
 
+class AutoIn(Strict):
+    package_id: uuid.UUID
+    quantity: int = Field(default=1, ge=1, le=10_000_000)
+
+
+@router.post("/auto")
+def auto(body: AutoIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Diskon otomatis dari voucher yang sudah ditukar pengguna (tanpa kolom kode di halaman pembelian)."""
+    rate_limit(db, f"redeem-auto:{cu.id}", 60, 60)
+    pkg = db.get(ProductPackage, body.package_id)
+    if not pkg or not pkg.is_active:
+        raise AppError("PACKAGE_NOT_FOUND", "Paket tidak ditemukan", 404)
+    if not (pkg.min_qty <= body.quantity <= effective_max_qty(pkg)):
+        return ok(None)
+    return ok(discounts.best_for(db, cu.id, pkg.product.category.slug, compute_total(pkg, body.quantity)))
+
+
 # ------------------------------------------------------------------ admin
 @admin_router.get("")
 def admin_list(q: str | None = Query(None, max_length=60), page: int = Query(1, ge=1),

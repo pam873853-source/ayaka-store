@@ -326,7 +326,7 @@ export async function initRedeem() {
       </form>
       <div id="redeem-result"></div>
     </section>
-    <section class="card stack reveal"><div class="row-between"><h3 class="h3">Voucher saya</h3><span class="hint">Kode dipakai saat checkout produk</span></div><div id="voucher-list"></div></section>`;
+    <section class="card stack reveal"><div class="row-between"><h3 class="h3">Voucher saya</h3><span class="hint">Harga otomatis turun saat membeli produk</span></div><div id="voucher-list"></div></section>`;
   const form = $("#redeem-form"), input = $("#redeem-code"), list = $("#voucher-list");
   const useHref = (v) => (v.category_slug ? `products.html?category=${encodeURIComponent(v.category_slug)}` : "products.html");
   const card = (v) => { const [lbl, tone] = VOUCHER_STATE[v.state] || [v.state, "plain"]; const ok = v.state === "AVAILABLE";
@@ -351,7 +351,7 @@ export async function initRedeem() {
     try {
       const { data: v } = await post("/api/discounts/redeem", { code });
       sessionStorage.setItem("ayaka_voucher", v.code);
-      $("#redeem-result").innerHTML = `<div class="notice success">${icon("check")}<span><b class="mono">${esc(v.code)}</b> ${v.already_claimed ? "sudah ada di akun Anda" : "berhasil ditukarkan"} — ${esc(v.label)}. Kode otomatis terisi saat checkout. <a href="${useHref(v)}" data-use-code="${esc(v.code)}">Belanja sekarang</a></span></div>`;
+      $("#redeem-result").innerHTML = `<div class="notice success">${icon("check")}<span><b class="mono">${esc(v.code)}</b> ${v.already_claimed ? "sudah ada di akun Anda" : "berhasil ditukarkan"} — ${esc(v.label)}. Harga produk otomatis turun saat Anda membeli. <a href="${useHref(v)}" data-use-code="${esc(v.code)}">Belanja sekarang</a></span></div>`;
       toast("Kode diterima", v.label, "success"); input.value = ""; load();
     } catch (err) { $("#redeem-result").innerHTML = ""; showFieldErrors(form, err); toastError(err); }
     finally { setLoading(btn, false); }

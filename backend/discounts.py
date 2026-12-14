@@ -171,6 +171,29 @@ def preview(db: Session, code: str, user_id, category_slug: str, subtotal: Decim
             "expires_in": max(0, int((exp - datetime.now(timezone.utc)).total_seconds())) if exp else None}
 
 
+def best_for(db: Session, user_id, category_slug: str, subtotal: Decimal) -> dict | None:
+    """Voucher terbaik milik pengguna (yang sudah ditukar di menu Redeem Code) untuk pesanan ini.
+    Dipakai otomatis di halaman pembelian — pelanggan tidak perlu mengetik kode lagi."""
+    ensure_tables()
+    rows = db.execute(text("""SELECT d.code FROM discount_claims c JOIN discount_codes d ON d.id = c.code_id
+                               WHERE c.user_id = :u AND d.is_active
+                                 AND (d.expires_at IS NULL OR d.expires_at > now())
+                                 AND (d.max_uses IS NULL OR d.used_count < d.max_uses)
+                                 AND (d.category_slug IS NULL OR d.category_slug = :cat)
+                               ORDER BY c.claimed_at DESC LIMIT 50"""), {"u": user_id, "cat": category_slug}).all()
+    best = None
+    for r in rows:
+        try:
+            pv = preview(db, r.code, user_id, category_slug, subtotal)
+        except AppError:
+            continue
+        # Potongan terbesar menang; bila sama, yang lebih cepat kedaluwarsa dipakai lebih dulu
+        key = (pv["discount"], -(pv["expires_in"] if pv["expires_in"] is not None else 10**12))
+        if best is None or key > best[0]:
+            best = (key, pv)
+    return best[1] if best else None
+
+
 def reserve(db: Session, code: str, user_id, category_slug: str, subtotal: Decimal) -> tuple[object, Decimal]:
     """Dipanggil di dalam transaksi pembuatan pesanan: kunci baris kode (FOR UPDATE), validasi, hitung potongan."""
     ensure_tables()
