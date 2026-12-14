@@ -481,11 +481,8 @@ function paintVoucher() {
   const cd = on && left !== null ? vCountdown(left) : null;
   $$("[data-bn-disc]").forEach((el) => {
     el.hidden = !on; if (!on) return;
-    // Bergantian tiap 3 detik: besar diskon ↔ sisa waktu (bila voucher punya batas waktu)
-    const showAmt = !cd || Math.floor(Date.now() / 3000) % 2 === 0;
-    el.textContent = showAmt ? `-${vAmount(st.v)}` : cd.short;
-    el.classList.toggle("amt", showAmt);
-    el.classList.toggle("urgent", left !== null && left < 3600_000);
+    // Bottom bar cukup menampilkan besar diskon (mis. -5%), tanpa hitung mundur waktu
+    el.textContent = `-${vAmount(st.v)}`;
     el.title = `${st.v.label}${cd ? ` · berakhir dalam ${cd.long}` : ""}`;
   });
   $$("[data-voucher-promo]").forEach((el) => {
