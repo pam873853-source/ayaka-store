@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from api_keys import api_usage_logger  # noqa: E402
 from config import get_settings  # noqa: E402
 from middleware import RequestContextMiddleware, install_error_handlers, ok  # noqa: E402
-from routes import admin, ai, auth, catalog, discounts as discount_routes, me, nokos as nokos_routes, public, public_v1, smm as smm_routes, system, topup  # noqa: E402
+from routes import admin, ai, auth, catalog, discounts as discount_routes, me, nokos as nokos_routes, public, public_v1, ratings as rating_routes, smm as smm_routes, system, topup  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
@@ -33,6 +33,11 @@ async def lifespan(_: FastAPI):
         discounts.ensure_tables()
     except Exception as exc:
         logging.getLogger("ayaka").warning("Tabel kode diskon gagal dibuat: %s", exc)
+    try:
+        import ratings
+        ratings.ensure_tables()
+    except Exception as exc:
+        logging.getLogger("ayaka").warning("Tabel rating gagal dibuat: %s", exc)
     try:
         from seed import bootstrap_admin
         logging.getLogger("ayaka").info(bootstrap_admin())
@@ -60,6 +65,7 @@ app.include_router(smm_routes.admin_router)
 app.include_router(nokos_routes.admin_router)
 app.include_router(discount_routes.router)
 app.include_router(discount_routes.admin_router)
+app.include_router(rating_routes.router)
 
 
 @app.get("/api/health")

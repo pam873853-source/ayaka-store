@@ -10,6 +10,7 @@ const appDocOn = document.addEventListener.bind(document);
 
 /* ------------------------------------------------------------------ ikon SVG (stroke, 24px) */
 const P = {
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -424,6 +425,7 @@ export const NAV = [
   { group: "Akun" },
   { id: "topup", label: "Top Up Saldo", icon: "wallet", href: "topup.html", badge: "Baru" },
   { id: "redeem", label: "Redeem Code", icon: "gift", href: "redeem.html", badge: "Baru" },
+  { id: "rating", label: "Rating", icon: "star", href: "rating.html", live: "rating" },
   { id: "transactions", label: "Riwayat Transaksi", icon: "receipt", href: "transactions.html" },
   { id: "statistics", label: "Statistik", icon: "chart", href: "statistics.html" },
   { id: "profile", label: "Profil", icon: "user", href: "profile.html" },
@@ -438,13 +440,31 @@ const BOTTOM = [
 ];
 export const brand = (sub = "") => `<a href="index.html" class="brand" aria-label="AYAKA STORE beranda"><span class="brand-mark"><img src="/assets/brand/ayaka-64.png" alt="" width="30" height="30" decoding="async"></span><span class="brand-text">AYAKA STORE${sub}</span></a>`;
 
+/* Badge rating live di sidebar: rata-rata bintang dari pembeli asli (cache singkat agar ringan). */
+let ratingBadgeHtml = "";
+try { const c = JSON.parse(sessionStorage.getItem("ayaka_rt") || "null"); if (c?.count) ratingBadgeHtml = `★ ${Number(c.average).toFixed(1).replace(".", ",")}`; } catch { /* abaikan */ }
+export function updateRatingBadge(sm) {
+  if (!sm) return;
+  try { sessionStorage.setItem("ayaka_rt", JSON.stringify({ average: sm.average, count: sm.count, t: Date.now() })); } catch { /* abaikan */ }
+  ratingBadgeHtml = sm.count ? `★ ${Number(sm.average).toFixed(1).replace(".", ",")}` : "";
+  $$("[data-rating-badge]").forEach((el) => { el.textContent = ratingBadgeHtml; el.hidden = !ratingBadgeHtml; el.title = sm.count ? `${sm.count} rating pembeli` : ""; });
+}
+let ratingBadgeTimer = 0;
+function startRatingBadge() {
+  if (ratingBadgeTimer || !$("[data-rating-badge]")) return;
+  const tick = () => { if (document.hidden || document.body.dataset.page === "rating") return; get("/api/ratings/summary").then((r) => updateRatingBadge(r.data)).catch(() => {}); };
+  let fresh = false; try { fresh = Date.now() - (JSON.parse(sessionStorage.getItem("ayaka_rt") || "null")?.t || 0) < 30000; } catch { /* abaikan */ }
+  if (!fresh) setTimeout(tick, 1500);
+  ratingBadgeTimer = appInterval(tick, 60000);
+}
+
 function renderShell(active, title) {
   const s = currentSession();
   const host = $("#app");
   const content = host.innerHTML;
   const collapsed = s?.settings?.sidebar_collapsed || localStorage.getItem("ayaka_sb") === "1";
   const links = NAV.map((n) => n.group ? `<div class="sb-group">${n.group}</div>` :
-    `<a class="sb-link ${n.id === active ? "active" : ""}" href="${n.href}" ${n.id === active ? 'aria-current="page"' : ""} title="${n.label}">${n.img ? `<span class="sb-img"><img src="${n.img}" alt="" decoding="async"></span>` : icon(n.icon)}<span class="sb-label">${n.label}</span>${n.badge ? `<span class="sb-badge">${n.badge}</span>` : ""}</a>`).join("");
+    `<a class="sb-link ${n.id === active ? "active" : ""}" href="${n.href}" ${n.id === active ? 'aria-current="page"' : ""} title="${n.label}">${n.img ? `<span class="sb-img"><img src="${n.img}" alt="" decoding="async"></span>` : icon(n.icon)}<span class="sb-label">${n.label}</span>${n.badge ? `<span class="sb-badge">${n.badge}</span>` : ""}${n.live === "rating" ? `<span class="sb-badge rt-badge" data-rating-badge ${ratingBadgeHtml ? "" : "hidden"}>${ratingBadgeHtml}</span>` : ""}</a>`).join("");
   const userBlock = s ? `<div class="sb-user">${avatar(s.user)}<div class="u-meta"><div class="u-name">${esc(s.user.full_name || s.user.username)}</div><div class="u-sub">@${esc(s.user.username)}</div></div></div>
       <button class="sb-link" data-logout title="Logout">${icon("logout")}<span class="sb-label">Logout</span></button>`
     : `<a class="btn btn-primary btn-block" href="login.html">${icon("user")}<span class="sb-label">Login / Daftar</span></a>`;
@@ -467,6 +487,7 @@ function renderShell(active, title) {
     <nav class="bottom-nav" aria-label="Navigasi bawah"><span class="bn-indicator" style="transform:translateX(${Math.max(bActive, 0) * 100}%);${bActive < 0 ? "opacity:0" : ""}"></span>
       ${BOTTOM.map((b, i) => `<a href="${b.href}" class="bn-item ${i === bActive ? "active" : ""}" data-bn="${i}">${icon(b.icon)}<span>${b.label}</span></a>`).join("")}</nav>
   </div>`;
+  startRatingBadge();
   // Konten statis dipindah ke dalam shell: elemen lama yang sudah diamati sudah terlepas dari DOM,
   // jadi daftarkan ulang agar judul, kotak pencarian, dll. tidak tertinggal transparan.
   $$("#main .reveal[data-obs]:not(.in)").forEach((el) => delete el.dataset.obs);
@@ -603,8 +624,8 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 /* ------------------------------------------------------------------ navigasi instan (tanpa reload) */
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
-  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1 };
-const MOD = { products: "./products.js?v=20261214t", product: "./products.js?v=20261214t", smm: "./smm.js?v=20261214p", nokos: "./nokos.js" };
+  "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1, "rating.html": 1 };
+const MOD = { products: "./products.js?v=20261214t", product: "./products.js?v=20261214t", smm: "./smm.js?v=20261214p", nokos: "./nokos.js", rating: "./ratings.js?v=20261214a" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -726,6 +747,7 @@ const PAGES = {
   statistics: () => import("./pages.js").then((m) => m.initStatistics()),
   topup: () => import("./pages.js").then((m) => m.initTopup()),
   redeem: () => import("./pages.js").then((m) => m.initRedeem()),
+  rating: () => import("./ratings.js?v=20261214a").then((m) => m.initRating()),
   profile: () => import("./pages.js").then((m) => m.initProfile()),
   settings: () => import("./pages.js").then((m) => m.initSettings()),
   chat: () => import("./chat.js").then((m) => m.initChat()),
