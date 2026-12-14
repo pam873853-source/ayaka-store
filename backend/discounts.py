@@ -163,8 +163,12 @@ def preview(db: Session, code: str, user_id, category_slug: str, subtotal: Decim
     row = _get(db, code)
     check_usable(db, row, user_id)
     amt = check_for_product(row, category_slug, subtotal)
+    exp = row.expires_at
     return {"code": row.code, "label": describe(row), "subtotal": float(subtotal), "discount": float(amt),
-            "total": float(subtotal - amt)}
+            "total": float(subtotal - amt),
+            # Sisa waktu (detik, menurut jam server) agar form bisa mengembalikan harga normal tepat saat kode kedaluwarsa
+            "expires_at": exp.isoformat() if exp else None,
+            "expires_in": max(0, int((exp - datetime.now(timezone.utc)).total_seconds())) if exp else None}
 
 
 def reserve(db: Session, code: str, user_id, category_slug: str, subtotal: Decimal) -> tuple[object, Decimal]:

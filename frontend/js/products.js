@@ -138,6 +138,24 @@ export async function initProductDetail() {
   let product = null, selected = null;
   // Kode diskon: dipertahankan saat panel dirender ulang (ganti paket/jumlah). Harga final tetap dihitung server.
   let discCode = sessionStorage.getItem("ayaka_voucher") || "", discInfo = null, discSeq = 0;
+  // Kedaluwarsa kode diskon: saat waktunya habis, diskon dilepas dan harga kembali normal otomatis.
+  let discDeadline = 0, discTimer = 0, onDiscExpire = null;
+  const clearDiscExpiry = () => { clearTimeout(discTimer); discTimer = 0; discDeadline = 0; };
+  const checkDiscExpiry = () => {
+    if (!discInfo || !discDeadline) return;
+    const left = discDeadline - Date.now();
+    if (left > 0) { clearTimeout(discTimer); discTimer = setTimeout(checkDiscExpiry, Math.min(left, 60_000)); return; }
+    const code = discInfo.code; clearDiscExpiry(); discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher");
+    toast("Kode diskon kedaluwarsa", `Masa berlaku ${code} sudah habis. Harga kembali normal.`, "info");
+    onDiscExpire?.(code);
+  };
+  const armDiscExpiry = (data) => {
+    clearDiscExpiry();
+    if (data?.expires_in == null) return;
+    discDeadline = Date.now() + Number(data.expires_in) * 1000;
+    checkDiscExpiry();
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkDiscExpiry(); });
 
   const fetchProduct = async () => (await get(`/api/catalog/products/${encodeURIComponent(slug)}`)).data;
   try { product = await fetchProduct(); }
@@ -242,19 +260,26 @@ export async function initProductDetail() {
       try {
         const { data } = await post("/api/discounts/preview", { code, package_id: p.id, quantity: q });
         if (my !== discSeq) return;
-        discInfo = data; discCode = data.code; sessionStorage.setItem("ayaka_voucher", data.code);
+        discInfo = data; discCode = data.code; sessionStorage.setItem("ayaka_voucher", data.code); armDiscExpiry(data);
         if (!silent) toast("Kode diskon dipakai", `Hemat ${rupiah(data.discount)}`, "success");
       } catch (err) {
         if (my !== discSeq) return;
-        discInfo = null; fe.textContent = err.message; inp.classList.add("invalid");
+        discInfo = null; clearDiscExpiry(); fe.textContent = err.message; inp.classList.add("invalid");
       } finally { if (!silent) setLoading(btn, false); if (my === discSeq && btn) btn.textContent = discInfo ? "Hapus" : "Pakai"; calc(); }
     };
     form.querySelector("[data-disc-apply]").addEventListener("click", () => {
-      if (discInfo) { discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); $("#disc-code", form).value = ""; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); return; }
+      if (discInfo) { discInfo = null; discCode = ""; clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); $("#disc-code", form).value = ""; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); return; }
       applyDisc();
     });
     $("#disc-code", form).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyDisc(); } });
-    $("#disc-code", form).addEventListener("input", () => { if (discInfo) { discInfo = null; form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); } });
+    $("#disc-code", form).addEventListener("input", () => { if (discInfo) { discInfo = null; clearDiscExpiry(); form.querySelector("[data-disc-apply]").textContent = "Pakai"; calc(); } });
+    onDiscExpire = () => {
+      const inp = $("#disc-code", form); if (!inp) return;
+      inp.value = ""; inp.classList.remove("invalid");
+      const fe = inp.closest(".field").querySelector(".field-error"); if (fe) fe.textContent = "Kode diskon sudah kedaluwarsa";
+      const b = form.querySelector("[data-disc-apply]"); if (b) b.textContent = "Pakai";
+      calc();
+    };
     calc();
     if (discCode && !discInfo && currentSession()) applyDisc(true);
     form.addEventListener("change", (e) => { if (e.target.name === "package") { selected = e.target.value; renderPanel(); } });
@@ -288,7 +313,7 @@ export async function initProductDetail() {
         const idem = "web-" + (crypto.randomUUID?.() || Date.now());
         const dcode = ($("#disc-code", form)?.value || "").replace(/\s+/g, "").toUpperCase() || null;
         const { data: order } = await post("/api/me/orders", { package_id: p.id, quantity: q, target, note: $("#note", form).value || null, idempotency_key: idem, discount_code: dcode });
-        if (dcode) { discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); }
+        if (dcode) { discInfo = null; discCode = ""; clearDiscExpiry(); sessionStorage.removeItem("ayaka_voucher"); }
         if (order.qris) {
           qrisPaymentModal(order, order.qris);
         } else {
@@ -301,7 +326,7 @@ export async function initProductDetail() {
           done.root.querySelector("[data-copy-delivery]")?.addEventListener("click", () => copyText(order.delivery_note));
         }
         product = await fetchProduct(); renderPanel(); loadHistory();
-      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
+      } catch (err) { setLoading(btn, false); showFieldErrors(form, err); toastError(err); if (String(err.code || "").startsWith("DISCOUNT_") && discInfo) { clearDiscExpiry(); discInfo = null; discCode = ""; sessionStorage.removeItem("ayaka_voucher"); const b = form.querySelector("[data-disc-apply]"); if (b) b.textContent = "Pakai"; calc(); } if (err.code === "OUT_OF_STOCK") { product = await fetchProduct(); renderPanel(); } }
     });
   };
 
