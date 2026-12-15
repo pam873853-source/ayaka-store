@@ -32,7 +32,7 @@ export async function initAdmin() {
 /* ------------------------------------------------------------------ login & ganti password awal */
 function authCard(title, sub, form) {
   $("#app").innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="row-between">${brand(" <span class='badge plain'>Admin</span>")}${themeSwitcher()}</div>
-    <div class="card stack"><div><h2 class="h2">${title}</h2><p class="muted">${sub}</p></div>${form}</div><p class="hint" style="text-align:center"><a href="index.html">← Kembali ke toko</a></p></div></div>`;
+    <div class="card stack"><div><h2 class="h2">${title}</h2><p class="muted">${sub}</p></div>${form}</div><p class="hint" style="text-align:center"><a href="${currentSession() ? "dashboard.html" : "index.html"}" data-back-store>← Kembali ke toko</a></p></div></div>`;
 }
 function renderLogin(s) {
   authCard("Login Admin", s ? "Akun Anda tidak memiliki akses admin. Masuk dengan akun admin." : "Area terbatas. Semua aktivitas dicatat di audit log.",
@@ -47,7 +47,7 @@ function renderLogin(s) {
     if (ts.enabled && !ts.token()) { toast("Verifikasi diperlukan", "Selesaikan verifikasi Cloudflare terlebih dahulu.", "error"); return; }
     const b = f.querySelector("button[type=submit]"); setLoading(b, true);
     try {
-      const ss = await login(f.login.value.trim(), f.password.value, ts.enabled ? ts.token() : null);
+      const ss = await login(f.login.value.trim(), f.password.value, ts.enabled ? ts.token() : null, { stash: !!s });
       if (!ss.user.roles.includes("admin")) { toast("Akses ditolak", "Akun ini bukan admin.", "error"); setLoading(b, false); return; }
       location.reload();
     } catch (err) { setLoading(b, false); ts.reset(); showFieldErrors(f, err); toastError(err); }
@@ -59,7 +59,7 @@ function renderForceChange() {
      <div class="field"><label for="c2">Password baru</label><input class="input" id="c2" name="new_password" type="password" minlength="8" required autocomplete="new-password"><div class="hint">Minimal 8 karakter, kombinasi huruf dan angka. Tidak boleh sama dengan password awal.</div><div class="field-error"></div></div>
      <div class="field"><label for="c3">Ulangi password baru</label><input class="input" id="c3" name="confirm" type="password" minlength="8" required autocomplete="new-password"><div class="field-error"></div></div>
      <button class="btn btn-primary btn-block" type="submit">Simpan & lanjutkan</button><button class="btn btn-ghost btn-block" type="button" data-out>Logout</button></form>`);
-  $("[data-out]").addEventListener("click", () => logout("admin.html"));
+  $("[data-out]").addEventListener("click", () => logout("admin.html", { restore: true }));
   $("#fc").addEventListener("submit", async (e) => {
     e.preventDefault(); const f = e.target; showFieldErrors(f, null); if (!f.reportValidity()) return;
     if (f.new_password.value !== f.confirm.value) return showFieldErrors(f, { details: [{ field: "confirm", message: "Konfirmasi tidak sama" }] });
@@ -92,7 +92,7 @@ function renderShell() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shellEl.classList.contains("sb-open")) setDrawer(false); });
   matchMedia("(min-width: 900px)").addEventListener?.("change", (e) => { if (e.matches) setDrawer(false); });
   $("[data-collapse]").addEventListener("click", () => { shellEl.classList.toggle("collapsed"); localStorage.setItem("ayaka_asb", shellEl.classList.contains("collapsed") ? "1" : "0"); });
-  $("[data-logout]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari panel admin?", "Logout")) logout("admin.html"); });
+  $("[data-logout]").addEventListener("click", async () => { if (await confirmDialog("Logout", "Keluar dari panel admin?", "Logout")) logout("admin.html", { restore: true }); });
   smoothScrollNavs();
   $("[data-mt-quick]").addEventListener("change", async (e) => {
     const sw = e.currentTarget, on = sw.checked;

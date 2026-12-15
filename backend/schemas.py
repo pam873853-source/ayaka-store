@@ -54,6 +54,7 @@ class LoginIn(Strict):
     login: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
     turnstile_token: str | None = Field(None, max_length=2048)
+    stash_current: bool = False  # simpan sesi pelanggan aktif saat login ke panel admin
 
 
 class HumanVerifyIn(Strict):

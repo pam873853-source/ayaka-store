@@ -40,13 +40,27 @@ function applyPayload(data) {
   return session;
 }
 
-export async function login(loginId, password, turnstile_token = null) { return applyPayload((await post("/api/auth/login", { login: loginId, password, turnstile_token })).data); }
+export async function login(loginId, password, turnstile_token = null, opts = {}) {
+  const body = { login: loginId, password, turnstile_token };
+  if (opts.stash) body.stash_current = true;   // simpan sesi pelanggan saat masuk ke panel admin
+  return applyPayload((await post("/api/auth/login", body)).data);
+}
 export async function register(payload) { return applyPayload((await post("/api/auth/register", payload)).data); }
 export async function changePassword(current_password, new_password) {
   return applyPayload((await post("/api/auth/change-password", { current_password, new_password })).data);
 }
 
-export async function logout(redirect = "index.html") {
+export async function logout(redirect = "index.html", opts = {}) {
+  if (opts.restore) {
+    // Keluar dari mode admin: pulihkan sesi pelanggan sebelumnya bila ada
+    try {
+      const r = await post("/api/auth/logout?restore=1");
+      if (r?.data?.restored) { applyPayload(r.data); location.href = opts.restoreTo || "dashboard.html"; return; }
+    } catch { /* abaikan */ }
+    session = null; loaded = true; store(null);
+    try { localStorage.removeItem("ayaka_theme_user"); } catch {}
+    location.href = redirect; return;
+  }
   try { await post("/api/auth/logout"); } catch { /* abaikan */ }
   session = null; loaded = true; store(null);
   try { localStorage.removeItem("ayaka_theme_user"); } catch {}

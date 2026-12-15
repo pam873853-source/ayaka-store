@@ -9,12 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import (CurrentUser, clear_auth_cookies, find_user_by_login, get_current_user, issue_session,
-                  permission_codes, role_names, rotate_session)
+                  _cookie_kwargs, permission_codes, role_names, rotate_session)
 from database import get_db
 from middleware import AppError, client_ip, ok, rate_limit
 from models import Role, User, UserProfile, UserRole, UserSession, UserSetting
 from schemas import ChangePasswordIn, LoginIn, RegisterIn
-from security import (CSRF_COOKIE, DUMMY_HASH, REFRESH_COOKIE, hash_password, needs_rehash, sha256_hex,
+from security import (CSRF_COOKIE, DUMMY_HASH, REFRESH_COOKIE, STASH_COOKIE, hash_password, needs_rehash, sha256_hex,
                       verify_password)
 from human import verify_turnstile
 from services import audit, notify
@@ -93,9 +93,15 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
     user.failed_login_count, user.locked_until, user.last_login_at = 0, None, now
+    prev = _valid_session(db, request.cookies.get(REFRESH_COOKIE)) if body.stash_current else None
     csrf = issue_session(db, user, request, response)
     if "admin" in role_names(user):
         audit(db, user.id, "admin.login", "user", user.id, ip=ip)
+        if prev and prev.user_id != user.id:
+            # Simpan sesi pelanggan agar bisa dipulihkan saat keluar dari mode admin
+            secs = int((prev.expires_at - now).total_seconds())
+            response.set_cookie(STASH_COOKIE, request.cookies.get(REFRESH_COOKIE), httponly=True, path="/api/auth",
+                                max_age=max(60, secs), **_cookie_kwargs())
     db.commit()
     db.refresh(user)
     return ok(me_payload(user, csrf))
@@ -120,14 +126,33 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
     return ok(me_payload(user, csrf))
 
 
+def _valid_session(db: Session, raw: str | None) -> UserSession | None:
+    if not raw:
+        return None
+    sess = db.scalar(select(UserSession).where(UserSession.refresh_token_hash == sha256_hex(raw)))
+    if not sess or sess.revoked_at or sess.expires_at <= datetime.now(timezone.utc):
+        return None
+    return sess
+
+
 @router.post("/logout")
-def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+def logout(request: Request, response: Response, restore: bool = False, db: Session = Depends(get_db)):
     raw = request.cookies.get(REFRESH_COOKIE)
     if raw:
         sess = db.scalar(select(UserSession).where(UserSession.refresh_token_hash == sha256_hex(raw)))
         if sess and not sess.revoked_at:
             sess.revoked_at = datetime.now(timezone.utc)
+    stash = request.cookies.get(STASH_COOKIE)
+    response.delete_cookie(STASH_COOKIE, path="/api/auth", **_cookie_kwargs())
+    if restore and stash:
+        prev = _valid_session(db, stash)
+        user = db.get(User, prev.user_id) if prev else None
+        if prev and user and user.is_active:
+            csrf = rotate_session(db, prev, user, response)
             db.commit()
+            db.refresh(user)
+            return ok({**me_payload(user, csrf), "restored": True})
+    db.commit()
     clear_auth_cookies(response)
     return ok({"logged_out": True})
 

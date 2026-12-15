@@ -20,6 +20,7 @@ _ALPHABET = string.ascii_letters + string.digits
 
 ACCESS_COOKIE = "ayaka_at"
 REFRESH_COOKIE = "ayaka_rt"
+STASH_COOKIE = "ayaka_rt_prev"  # sesi pelanggan yang disimpan saat masuk mode admin
 CSRF_COOKIE = "ayaka_csrf"
 
 
