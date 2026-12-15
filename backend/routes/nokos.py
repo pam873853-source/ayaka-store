@@ -68,10 +68,10 @@ def services(country_id: str, server: int = Query(1, ge=1, le=2), db: Session = 
 
 @router.get("/catalog-all")
 def catalog_all(response: Response, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
-    """Semua layanan dari semua negara + negara yang menyediakannya (dicache di CDN & DB)."""
+    """Semua layanan dari semua negara + negara yang menyediakannya (dicache di DB & browser)."""
     cfg = _ready(db)
     data = nokos.service_index_public(_provider(nokos.service_index, db, _server(cfg, server)))
-    response.headers["Cache-Control"] = ("public, max-age=60, s-maxage=900, stale-while-revalidate=86400"
+    response.headers["Cache-Control"] = ("private, max-age=300"
                                          if data["complete"] else "no-store")
     return ok(data)
 

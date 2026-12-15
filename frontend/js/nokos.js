@@ -48,7 +48,7 @@ export async function initNokos() {
 
 /* ------------------------------------------------------------------ pemilihan */
 // Alur: Layanan → Negara → Produk (seperti SMM Panel: semua layanan langsung tampil).
-// Layanan dari SEMUA negara digabung di server (/api/nokos/catalog-all, dicache di CDN) dan
+// Layanan dari SEMUA negara digabung di server (/api/nokos/catalog-all, dicache di DB) dan
 // disimpan di sessionStorage, sehingga grid tampil instan; negara hanya yang menyediakan layanan tsb.
 let pickedSvc = null;   // layanan gabungan yang dipilih {id:key, name, icon, n}
 let svcMap = {};        // key layanan -> [[country_id, service_id], ...]
