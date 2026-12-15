@@ -211,7 +211,8 @@ async function vProducts(cat) {
    - baris bergantian: "email" lalu "sandi" (mis. PopVPN) — baris sandi TIDAK dihitung sebagai akun baru
    - satu baris: "email | sandi | https://link", "email sandi", "email:sandi", "email | https://link"
    - berlabel: "Email: ..." / "Password: ..." / "Sandi: ..." / "Pass: ..." */
-const ACC_EMAIL_RE = /^[^\s@|]+@[^\s@|]+\.[^\s@|:]+$/;
+// Email "asli": domain berlabel huruf/angka & TLD minimal 2 huruf. Sandi seperti "GTnnkhvB2r@5A.a" TIDAK lolos.
+const ACC_EMAIL_RE = /^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 const ACC_URL_RE = /^https?:\/\//i;
 const ACC_PASS_LABEL = /^(?:password|passwd|pass|pw|pwd|sandi|kata\s*sandi)\s*[:=]\s*/i;
 const ACC_USER_LABEL = /^(?:email|e-mail|akun|account|user(?:name)?|login)\s*[:=]\s*/i;
@@ -234,7 +235,7 @@ function parseAccounts(text) {
     let rest = parts.filter((x) => x !== url);
     // format "email:sandi"
     if (rest.length === 1 && !ACC_EMAIL_RE.test(rest[0])) {
-      const m = rest[0].match(/^([^\s@|:]+@[^\s@|:]+\.[^\s@|:]+):(.+)$/);
+      const m = rest[0].match(/^([A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}):(.+)$/);
       if (m) rest = [m[1], m[2]];
     }
     const emailIdx = rest.findIndex((x) => ACC_EMAIL_RE.test(x));
@@ -255,7 +256,15 @@ function parseAccounts(text) {
     if (l && !l.bad && !l.password) { l.password = tok; if (url && !l.generator_url) l.generator_url = url; }
     else items.push({ account: tok, generator_url: url, password: null });
   }
-  return items;
+  // akun yang sama ditempel dua kali hanya dihitung sekali (lengkapi sandi/link dari salinan berikutnya)
+  const seen = new Map(), out = [];
+  for (const it of items) {
+    if (it.bad) { out.push(it); continue; }
+    const key = it.account.toLowerCase(), prev = seen.get(key);
+    if (prev) { prev.password ||= it.password; prev.generator_url ||= it.generator_url; continue; }
+    seen.set(key, it); out.push(it);
+  }
+  return out;
 }
 
 function accountsModal(p, k, onChange) {

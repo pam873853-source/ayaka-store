@@ -2,6 +2,7 @@
 provider SMM, maintenance, API key, statistik, pengaturan, audit log."""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -219,6 +220,8 @@ def adjust_stock(pkg_id: uuid.UUID, body: StockIn, request: Request, db: Session
 
 
 # ================================================================ stok akun premium
+# Email "asli": TLD minimal 2 huruf, sehingga sandi seperti "GTnnkhvB2r@5A.a" tidak dianggap email/akun baru.
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$")
 def _ser_account(a: StockAccount, order_number: str | None = None) -> dict:
     return {"id": str(a.id), "account": a.account, "generator_url": a.generator_url, "extra": a.extra,
             "status": a.status, "order_id": str(a.order_id) if a.order_id else None, "order_number": order_number,
@@ -258,8 +261,8 @@ def add_stock_accounts(pkg_id: uuid.UUID, body: StockAccountsIn, request: Reques
             url = clean_text(it.generator_url, 1000) if it.generator_url else None
             extra = clean_text(it.extra, 1000) if it.extra else None
             prev = merged[-1] if merged else None
-            if (acc and "@" not in acc and " " not in acc and not url and not extra and prev
-                    and "@" in prev["account"] and not prev["extra"]):
+            if (acc and not _EMAIL_RE.match(acc) and " " not in acc and not url and not extra and prev
+                    and _EMAIL_RE.match(prev["account"]) and not prev["extra"]):
                 prev["extra"] = f"Password: {acc}"
                 continue
             merged.append({"account": acc, "generator_url": url, "extra": extra})
