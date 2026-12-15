@@ -29,9 +29,10 @@ def _ready(db: Session) -> dict:
 
 
 def _server(cfg: dict, server: int) -> int:
+    """Validasi tier pelanggan lalu kembalikan nomor server REXYZ yang dipakai."""
     if server not in cfg["servers"]:
         raise AppError("VALIDATION_ERROR", "Server tidak tersedia", 422)
-    return server
+    return nokos.rx_server(cfg, server)
 
 
 def _id(v: str, field: str) -> str:
@@ -60,23 +61,23 @@ def _provider(fn, *a, retry: bool = False, **kw):
 def status(db: Session = Depends(get_db)):
     cfg = nokos.nokos_settings(db)
     return ok({"configured": nokos.configured(), "enabled": bool(cfg.get("enabled", True)),
-               "servers": [{"id": s, "name": nokos.SERVERS[s]} for s in cfg["servers"]]})
+               "servers": nokos.tiers_public(cfg)})
 
 
 @router.get("/countries")
-def countries(server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
+def countries(server: int = Query(1, ge=1, le=3), db: Session = Depends(get_db)):
     cfg = _ready(db)
     return ok(_provider(nokos.countries, _server(cfg, server)))
 
 
 @router.get("/services")
-def services(country_id: str, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
+def services(country_id: str, server: int = Query(1, ge=1, le=3), db: Session = Depends(get_db)):
     cfg = _ready(db)
     return ok(_provider(nokos.services, _server(cfg, server), _id(country_id, "Negara")))
 
 
 @router.get("/catalog-all")
-def catalog_all(response: Response, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
+def catalog_all(response: Response, server: int = Query(1, ge=1, le=3), db: Session = Depends(get_db)):
     """Semua layanan dari semua negara + negara yang menyediakannya (dicache di DB & browser)."""
     cfg = _ready(db)
     data = nokos.service_index_public(_provider(nokos.service_index, db, _server(cfg, server)))
@@ -86,7 +87,7 @@ def catalog_all(response: Response, server: int = Query(1, ge=1, le=2), db: Sess
 
 
 @router.get("/products")
-def products(country_id: str, service_id: str, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
+def products(country_id: str, service_id: str, server: int = Query(1, ge=1, le=3), db: Session = Depends(get_db)):
     cfg = _ready(db)
     data = _provider(nokos.products, _server(cfg, server), _id(country_id, "Negara"), _id(service_id, "Layanan"),
                      float(cfg["markup_percent"]), retry=True)

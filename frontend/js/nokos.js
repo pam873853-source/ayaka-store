@@ -8,8 +8,10 @@ let st = { server: 1, country: null, service: null };
 let lists = { countries: [], services: [], products: [] };
 let orders = [];
 let seq = 0;
+let tiers = [];
 
 const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const srvName = (id = st.server) => (tiers.find((x) => x.id === id) || {}).name || `Server ${id}`;
 const sk = (n, h = 46) => Array.from({ length: n }, () => `<div class="skeleton" style="height:${h}px;border-radius:12px"></div>`).join("");
 
 export async function initNokos() {
@@ -21,7 +23,8 @@ export async function initNokos() {
     <div id="nk-off" class="hidden"></div>
     ${s ? `<section class="stack hidden" id="nk-active-wrap"><h3 class="h3">Nomor aktif</h3><div class="nk-active" id="nk-active"></div></section>` : ""}
     <section class="card stack reveal" id="nk-buy">
-      <div class="row-between wrap"><h3 class="h3">Beli nomor</h3><div class="tabs nk-servers" role="tablist" id="nk-servers"></div></div>
+      <h3 class="h3">Beli nomor</h3>
+      <div class="nk-servers" role="radiogroup" aria-label="Pilih server" id="nk-servers"></div>
       <div class="nk-steps" id="nk-crumbs"></div>
       <label class="field"><span class="sr-only">Cari</span><input class="input" type="search" id="nk-q" autocomplete="off" placeholder="Cari negara…"></label>
       <div class="nk-list" id="nk-list" aria-live="polite"></div>
@@ -38,8 +41,12 @@ export async function initNokos() {
       !status.configured ? "Layanan nomor virtual belum dikonfigurasi oleh admin." : "Admin menonaktifkan pembelian nokos sementara.", "phone")}</div>`;
   } else {
     const servers = status.servers || [{ id: 1, name: "Server 1" }];
-    st.server = servers[0].id;
-    $("#nk-servers").innerHTML = servers.length > 1 ? servers.map((x) => `<button class="tab" role="tab" data-srv="${x.id}" aria-selected="${x.id === st.server}">${esc(x.name)}</button>`).join("") : "";
+    tiers = servers;
+    const saved = Number(localStorage.getItem("nk-server"));
+    st.server = servers.some((x) => x.id === saved) ? saved : servers[0].id;
+    $("#nk-servers").innerHTML = servers.map((x) => `<button type="button" class="nk-srv nk-srv-${esc(x.key || x.id)}" role="radio" data-srv="${x.id}" aria-checked="${x.id === st.server}">
+      <span class="nk-srv-top"><strong>${esc(x.name)}</strong>${x.tag ? `<span class="badge plain nk-srv-tag">${esc(x.tag)}</span>` : ""}</span>
+      ${x.desc ? `<span class="faint nk-srv-desc">${esc(x.desc)}</span>` : ""}</button>`).join("");
     bindBuy();
     loadCountries();
   }
@@ -73,8 +80,10 @@ function svcCountries() {
 function bindBuy() {
   $("#nk-servers").addEventListener("click", (e) => {
     const b = e.target.closest("[data-srv]"); if (!b) return;
+    if (Number(b.dataset.srv) === st.server && !pickedSvc) return;
     st = { server: Number(b.dataset.srv), country: null, service: null }; pickedSvc = null;
-    $$("[data-srv]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    try { localStorage.setItem("nk-server", String(st.server)); } catch { /* abaikan */ }
+    $$("[data-srv]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
     loadStart();
   });
   $("#nk-crumbs").addEventListener("click", (e) => {
@@ -90,7 +99,11 @@ function bindBuy() {
     const kind = b.dataset.pick, id = b.dataset.id;
     if (kind === "service") {
       pickedSvc = lists.services.find((x) => x.id === id); st.service = null; st.country = null;
-      $("#nk-q").value = ""; crumbs(); renderList();
+      const only = svcCountries();
+      if (only.length === 1) {  // server khusus Indonesia: langsung tampilkan produk
+        st.country = only[0]; st.service = { id: only[0].sid, name: pickedSvc.name, icon: pickedSvc.icon };
+        loadProducts();
+      } else { $("#nk-q").value = ""; crumbs(); renderList(); }
       $("#nk-buy").scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (kind === "country") {
       const c = svcCountries().find((x) => x.id === id); if (!c || !pickedSvc) return;
@@ -162,14 +175,14 @@ function renderList() {
       : emptyState("Layanan tidak ditemukan", "", "search");
   } else if (!st.country) {
     const all = svcCountries(), rows = all.filter((c) => ok(`${c.name} ${c.code || ""} ${c.id}`));
-    const head = `<div class="nk-svc-head" style="grid-column:1/-1">${svcLogo(pickedSvc, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(pickedSvc.name)}</strong><span class="faint">Pilih negara · ${num(all.length)} tersedia</span></div></div>`;
+    const head = `<div class="nk-svc-head" style="grid-column:1/-1">${svcLogo(pickedSvc, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(pickedSvc.name)}</strong><span class="faint">${esc(srvName())} · Pilih negara · ${num(all.length)} tersedia</span></div></div>`;
     list.className = "nk-list nk-grid";
     list.innerHTML = head + (rows.length ? rows.map((c) => `<button class="nk-item" data-pick="country" data-id="${esc(c.id)}">${icon("globe")}<span>${esc(c.name)}</span>${c === all[0] && /indonesia/i.test(c.name) ? '<span class="badge plain" style="margin-left:auto">Populer</span>' : ""}</button>`).join("")
       : emptyState("Negara tidak ditemukan", "", "search"));
   } else {
     const rows = lists.products.filter((p) => ok(`${p.name} ${p.operator || ""} ${p.operator_id || ""}`));
     list.className = "nk-list";
-    const head = `<div class="nk-svc-head">${svcLogo(st.service, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(st.service.name)}</strong><span class="faint">${esc(st.country.name)} · ${num(rows.length)} produk</span></div></div>`;
+    const head = `<div class="nk-svc-head">${svcLogo(st.service, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(st.service.name)}</strong><span class="faint">${esc(srvName())} · ${esc(st.country.name)} · ${num(rows.length)} produk</span></div></div>`;
     list.innerHTML = head + (rows.length ? rows.map((p) => {
       const out = p.stock !== null && p.stock !== undefined && p.stock <= 0;
       return `<article class="smm-row"><div class="row" style="gap:.6rem;min-width:0;flex:1">${svcLogo(st.service)}<div class="smm-main"><h4>${esc(p.name)}</h4>
@@ -183,7 +196,9 @@ function renderList() {
 async function buy(p, btn) {
   if (!currentSession()) { location.href = "login.html?next=nokos.html"; return; }
   if (!p) return;
-  const okk = await confirmDialog("Beli nomor?", `${st.service.name} · ${st.country.name} — ${rupiah(p.price)}. Saldo dikembalikan otomatis bila OTP tidak masuk.`, "Beli sekarang", false,
+  const t = tiers.find((x) => x.id === st.server) || {};
+  const rule = t.cancel_after ? ` Pembatalan diizinkan ${t.cancel_after} menit setelah order.` : "";
+  const okk = await confirmDialog("Beli nomor?", `${srvName()} · ${st.service.name} · ${st.country.name} — ${rupiah(p.price)}. Saldo dikembalikan otomatis bila OTP tidak masuk.${rule}`, "Beli sekarang", false,
     `<div class="order-brand">${svcLogo(st.service, "xl")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(st.service.name)}</strong><span class="faint">${esc(st.country.name)} · ${esc(p.name)}</span><strong class="order-brand-price">${rupiah(p.price)}</strong></div></div>`);
   if (!okk) return;
   setLoading(btn, true);
@@ -235,14 +250,21 @@ function left(iso) {
   const p2 = (v) => String(v).padStart(2, "0");
   return s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
 }
-function tick() { $$("[data-exp]").forEach((el) => (el.textContent = left(el.dataset.exp))); }
+function tick() {
+  $$("[data-exp]").forEach((el) => (el.textContent = left(el.dataset.exp)));
+  $$("[data-cancel-at]").forEach((b) => {
+    const wait = new Date(b.dataset.cancelAt) - Date.now() > 0;
+    b.disabled = wait;
+    const lbl = b.querySelector("[data-cl]"); if (lbl) lbl.textContent = wait ? `Batalkan (${left(b.dataset.cancelAt)})` : "Batalkan";
+  });
+}
 
 function activeCard(o) {
   const n = o.nokos;
   const waiting = !n.otp;
   return `<article class="card nk-card" data-oid="${esc(o.id)}">
     <div class="row-between wrap"><div class="row" style="gap:.6rem;min-width:0">${svcLogo(n.service)}<div class="stack-sm" style="gap:.1rem"><strong>${esc(n.service || "")} · ${esc(n.country || "")}</strong>
-      <span class="faint mono">${esc(o.order_number)}</span></div></div>
+      <span class="faint mono">${esc(o.order_number)}${n.server_name ? ` · ${esc(n.server_name)}` : ""}</span></div></div>
       <div class="row" style="gap:.4rem">${n.expires_at ? `<span class="badge plain mono" title="Sisa waktu">${icon("clock")}<span data-exp="${esc(n.expires_at)}">${left(n.expires_at)}</span></span>` : ""}${badge(o.status)}</div></div>
     <div class="nk-field"><span class="faint">Nomor</span><div class="row-between"><strong class="mono nk-big">${esc(n.phone || "Menunggu nomor…")}</strong>
       ${n.phone ? `<button class="btn btn-sm" data-copy="${esc(n.phone)}">${icon("copy")} Salin</button>` : ""}</div></div>
@@ -250,7 +272,8 @@ function activeCard(o) {
       ${waiting ? `<span class="row" style="gap:.5rem"><span class="spinner"></span><span class="muted">Menunggu SMS masuk…</span></span>` : `<strong class="mono nk-big nk-otp">${esc(n.otp)}</strong><button class="btn btn-sm btn-primary" data-copy="${esc(n.otp)}">${icon("copy")} Salin</button>`}</div>
       ${n.otp_message ? `<p class="hint" style="margin:.35rem 0 0;word-break:break-word">${esc(n.otp_message)}</p>` : ""}</div>
     <div class="row wrap" style="gap:.4rem">
-      ${waiting ? `<button class="btn btn-sm btn-danger" data-act="cancel">${icon("x")} Batalkan</button>` : `<button class="btn btn-sm" data-act="finish">${icon("check")} Selesai</button>`}
+      ${waiting ? (() => { const w = n.cancel_at && new Date(n.cancel_at) > Date.now();
+        return `<button class="btn btn-sm btn-danger" data-act="cancel" ${n.cancel_at ? `data-cancel-at="${esc(n.cancel_at)}"` : ""} ${w ? "disabled" : ""}>${icon("x")} <span data-cl>${w ? `Batalkan (${left(n.cancel_at)})` : "Batalkan"}</span></button>`; })() : `<button class="btn btn-sm" data-act="finish">${icon("check")} Selesai</button>`}
       <button class="btn btn-sm" data-act="resend">${icon("refresh")} Kirim ulang SMS</button></div>
   </article>`;
 }

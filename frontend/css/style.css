@@ -820,7 +820,17 @@ html.spa-enter #main .reveal { opacity: 1; transform: none; transition: none; }
 @media (prefers-reduced-motion: reduce) { #main.pg-enter { animation: pgFade 120ms ease both; } @keyframes pgFade { from { opacity: .4; } to { opacity: 1; } } }
 
 /* ------------------------------------------------------------------ Nokos */
-.nk-servers { flex-wrap: nowrap; }
+.nk-servers { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.nk-srv { display: grid; gap: .3rem; align-content: start; min-width: 0; padding: .75rem .85rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card-2, var(--card)); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast); }
+.nk-srv:hover { border-color: var(--border-strong, var(--border)); }
+.nk-srv:active { transform: scale(.985); }
+.nk-srv[aria-checked="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text) inset; }
+.nk-srv-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.nk-srv-top strong { font-size: .92rem; }
+.nk-srv-tag { flex: none; font-size: .7rem; }
+.nk-srv-desc { font-size: .76rem; line-height: 1.4; }
+.nk-srv[aria-checked="true"] .nk-srv-tag { background: var(--text); color: var(--bg); border-color: var(--text); }
+@media (max-width: 560px) { .nk-servers { grid-template-columns: 1fr; } .nk-srv-desc { font-size: .74rem; } }
 .nk-steps { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .nk-step { display: flex; gap: .55rem; align-items: center; min-width: 0; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2, var(--card)); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--t-fast), transform var(--t-fast); }
 .nk-step:disabled { cursor: default; opacity: .75; }

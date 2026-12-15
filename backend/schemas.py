@@ -76,7 +76,7 @@ class SmmSettingsIn(Strict):
 
 
 class NokosOrderIn(Strict):
-    server: int = Field(1, ge=1, le=2)
+    server: int = Field(1, ge=1, le=3)
     country_id: str = Field(min_length=1, max_length=64)
     service_id: str = Field(min_length=1, max_length=64)
     product_id: str = Field(min_length=1, max_length=64)
@@ -92,7 +92,9 @@ class NokosActionIn(Strict):
 class NokosSettingsIn(Strict):
     markup_percent: float | None = Field(None, ge=0, le=1000)
     enabled: bool | None = None
-    servers: list[Literal[1, 2]] | None = Field(None, min_length=1, max_length=2)
+    servers: list[Literal[1, 2, 3]] | None = Field(None, min_length=1, max_length=3)
+    server_map: dict[Literal["1", "2", "3"], int] | None = None  # tier → nomor server REXYZ (1-9)
+    cancel_minutes: dict[Literal["1", "2", "3"], int] | None = None  # jeda minimum pembatalan (menit)
 
 
 class WhatsappSettingsIn(Strict):

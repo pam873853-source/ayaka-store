@@ -730,12 +730,14 @@ async function vSmm() {
       toast("Pengaturan SMM disimpan", "", "success"); } catch (err) { toastError(err); } });
 }
 /* ------------------------------------------------------------------ Nokos (REXYZ) */
+const NK_TIERS = [[1, "Server Ekonomi"], [2, "Server Standar"], [3, "Server Premium"]];
 async function vNokos() {
   const g = routeGen; // pengaman: hasil request lama tidak boleh menimpa halaman lain
   const { data: d } = await get("/api/admin/nokos");
   if (g !== routeGen) return;
   const st = d.settings || {};
-  const srv = st.servers || [1, 2];
+  const srv = st.servers || [1, 2, 3];
+  const smap = st.server_map || {}, cmin = st.cancel_minutes || {};
   main().innerHTML = head("Nokos · REXYZ", "Nomor virtual OTP. Negara, layanan, harga, dan nomor diambil real-time dari REXYZ.") +
     (d.configured ? "" : `<div class="notice">${icon("info")}<span>Integrasi belum aktif. Set environment variable <span class="mono">${esc(d.key_env)}</span> di Vercel → Settings → Environment Variables lalu redeploy.</span></div>`) +
     `<div class="grid-kpi">
@@ -746,16 +748,21 @@ async function vNokos() {
     <div class="grid grid-2"><section class="card stack"><h3 class="h3">Pengaturan</h3>
       <form id="nkf" class="form-grid" novalidate>
         <div class="field"><label for="nmk">Markup harga (%)</label><input class="input" id="nmk" name="markup_percent" type="number" min="0" max="1000" step="0.1" value="${esc(st.markup_percent ?? 0)}"><div class="hint">Harga jual = harga API REXYZ × (1 + markup), dibulatkan ke atas.</div></div>
-        <label class="row" style="gap:.5rem"><input type="checkbox" name="s1" ${srv.includes(1) ? "checked" : ""}> Server 1</label>
-        <label class="row" style="gap:.5rem"><input type="checkbox" name="s2" ${srv.includes(2) ? "checked" : ""}> Server 2</label>
+        <div class="field"><label>Server untuk pelanggan</label><div class="hint">Centang tier yang aktif. "Server REXYZ" = nilai parameter <span class="mono">server</span> di API REXYZ (1 = SMSCODE, 2 = Grizzly, dst). Jeda batal = menit minimum sebelum pelanggan boleh membatalkan.</div></div>
+        ${NK_TIERS.map(([t, name]) => `<div class="row wrap" style="gap:.5rem;align-items:center">
+          <label class="row" style="gap:.5rem;min-width:150px"><input type="checkbox" name="s${t}" ${srv.includes(t) ? "checked" : ""}> ${name}</label>
+          <label class="row" style="gap:.35rem"><span class="faint">Server REXYZ</span><input class="input" style="width:70px" type="number" min="1" max="9" name="m${t}" value="${esc(smap[t] ?? t)}"></label>
+          <label class="row" style="gap:.35rem"><span class="faint">Jeda batal (menit)</span><input class="input" style="width:70px" type="number" min="0" max="60" name="c${t}" value="${esc(cmin[t] ?? 0)}"></label></div>`).join("")}
         <label class="row" style="gap:.5rem"><input type="checkbox" name="enabled" ${st.enabled !== false ? "checked" : ""}> Pembelian nokos aktif untuk pelanggan</label>
         <button class="btn btn-primary" type="submit" style="justify-self:start">Simpan</button></form></section>
     <section class="card stack"><h3 class="h3">Koneksi</h3><dl class="kv"><dt>API URL</dt><dd class="mono">${esc(d.api_url || "")}</dd><dt>Env API key</dt><dd class="mono">${esc(d.key_env)} · ${d.configured ? "terpasang" : "belum diisi"}</dd></dl>
       <p class="hint">API key tidak pernah disimpan di database maupun dikirim ke browser.</p></section></div>`;
   $("#nkf").addEventListener("submit", async (e) => { e.preventDefault(); const f = e.target;
-    const servers = [f.s1.checked && 1, f.s2.checked && 2].filter(Boolean);
+    const servers = NK_TIERS.map(([t]) => f[`s${t}`].checked && t).filter(Boolean);
     if (!servers.length) { toast("Pilih minimal satu server", "", "error"); return; }
-    try { await patch("/api/admin/nokos", { markup_percent: Number(f.markup_percent.value || 0), servers, enabled: f.enabled.checked });
+    const server_map = {}, cancel_minutes = {};
+    NK_TIERS.forEach(([t]) => { server_map[t] = Math.min(9, Math.max(1, Number(f[`m${t}`].value) || t)); cancel_minutes[t] = Math.min(60, Math.max(0, Number(f[`c${t}`].value) || 0)); });
+    try { await patch("/api/admin/nokos", { markup_percent: Number(f.markup_percent.value || 0), servers, server_map, cancel_minutes, enabled: f.enabled.checked });
       toast("Pengaturan nokos disimpan", "", "success"); vNokos(); } catch (err) { toastError(err); } });
 }
 const kpiBox = (label, value, sub = "") => `<div class="card kpi"><span class="kpi-label">${esc(label)}</span><span class="kpi-value" style="font-size:1.2rem">${value}</span>${sub ? `<span class="hint">${sub}</span>` : ""}</div>`;

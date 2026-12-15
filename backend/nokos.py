@@ -32,8 +32,21 @@ ANCHOR_SLUG = "nokos-rexyz"
 CATEGORY_SLUG = "nokos"
 KEY_ENV = "REXYZ_API_KEY"
 DEFAULT_URL = "https://rexyzotpid.com/api/v1"
-SERVERS = {1: "Server 1", 2: "Server 2"}
-DEFAULT_SETTINGS = {"markup_percent": 0, "enabled": True, "servers": [1, 2]}
+# Tier server yang tampil ke pelanggan (seperti di website REXYZ). Tiap tier dipetakan ke nomor
+# server REXYZ API (parameter `server`) lewat pengaturan admin `server_map`.
+TIERS: dict[int, dict] = {
+    1: {"key": "ekonomi", "name": "Server Ekonomi", "tag": "Hemat", "cancel_after": 5,
+        "desc": "Server ekonomi harga termurah, nomor Indonesia. Pembatalan diizinkan 5 menit setelah order."},
+    2: {"key": "standar", "name": "Server Standar", "tag": "Stabil", "cancel_after": 2,
+        "desc": "Server standar lebih stabil dan cepat, nomor Indonesia. Pembatalan diizinkan 2 menit setelah order."},
+    3: {"key": "premium", "name": "Server Premium", "tag": "Terbaru", "cancel_after": 0,
+        "desc": "Server premium terbaru dengan ketersediaan nomor luas. Cocok untuk layanan yang sulit "
+                "ditemukan di server lain."},
+}
+SERVERS = {k: v["name"] for k, v in TIERS.items()}
+DEFAULT_SETTINGS = {"markup_percent": 0, "enabled": True, "servers": [1, 2, 3],
+                    "server_map": {"1": 1, "2": 2, "3": 3},
+                    "cancel_minutes": {str(k): v["cancel_after"] for k, v in TIERS.items()}}
 PROVIDER_ACTIVE = {"PENDING", "PROCESSING", "OTP_RECEIVED"}
 PROVIDER_FINAL = {"SUCCESS", "CANCELLED", "EXPIRED", "FAILED", "REFUNDED"}
 CATALOG_TTL = 300.0
@@ -57,16 +70,44 @@ def configured() -> bool:
 
 def nokos_settings(db: Session) -> dict:
     from services import get_setting
-    cfg = {**DEFAULT_SETTINGS, **get_setting(db, "nokos", {})}
+    raw = get_setting(db, "nokos", {}) or {}
+    cfg = {**DEFAULT_SETTINGS, **raw}
+    if raw.get("servers") and "server_map" not in raw:  # pengaturan lama (2 server): aktifkan Premium juga
+        cfg["servers"] = sorted(set(raw["servers"]) | {3})
     env_mk = os.getenv("NOKOS_MARKUP_PERCENT", "").strip()
     if env_mk and not get_setting(db, "nokos", {}).get("markup_percent"):
         try:
             cfg["markup_percent"] = max(0.0, float(env_mk))
         except ValueError:
             pass
-    cfg["servers"] = [s for s in cfg.get("servers") or [1, 2] if s in SERVERS] or [1]
+    cfg["servers"] = [s for s in cfg.get("servers") or [1, 2, 3] if s in SERVERS] or [1]
+    smap, cmin = dict(DEFAULT_SETTINGS["server_map"]), dict(DEFAULT_SETTINGS["cancel_minutes"])
+    for k, v in (cfg.get("server_map") or {}).items():
+        if str(k) in smap and _num(v) and 1 <= _num(v) <= 9:
+            smap[str(k)] = _num(v)
+    for k, v in (cfg.get("cancel_minutes") or {}).items():
+        if str(k) in cmin and _num(v) is not None and 0 <= _num(v) <= 60:
+            cmin[str(k)] = _num(v)
+    cfg["server_map"], cfg["cancel_minutes"] = smap, cmin
     return cfg
 
+
+def rx_server(cfg: dict, tier: int) -> int:
+    """Nomor server REXYZ API untuk tier pelanggan (Ekonomi/Standar/Premium)."""
+    return int(cfg["server_map"].get(str(tier)) or tier)
+
+
+def tiers_public(cfg: dict) -> list[dict]:
+    out = []
+    for t in cfg["servers"]:
+        info = TIERS[t]
+        mins = int(cfg["cancel_minutes"].get(str(t), info["cancel_after"]))
+        desc = info["desc"]
+        if t in (1, 2):
+            desc = desc.rsplit(" Pembatalan", 1)[0] + (f" Pembatalan diizinkan {mins} menit setelah order." if mins else "")
+        out.append({"id": t, "key": info["key"], "name": info["name"], "tag": info["tag"], "desc": desc,
+                    "cancel_after": mins})
+    return out
 
 def sell_price(price: Any, markup: float) -> Decimal:
     p = _to_dec(price)
@@ -499,10 +540,11 @@ def create_order(db: Session, user_id: uuid.UUID, server: int, country_id: str, 
         if ex:
             return ex
     markup = float(cfg["markup_percent"])
+    rs = rx_server(cfg, server)  # tier pelanggan → nomor server REXYZ
     try:
-        cat = products(server, country_id, service_id, markup, fresh=True)  # harga terbaru sebelum membeli
-        country = next((c for c in countries(server) if c["id"] == country_id), None)
-        service = next((s for s in services(server, country_id) if s["id"] == service_id), None)
+        cat = products(rs, country_id, service_id, markup, fresh=True)  # harga terbaru sebelum membeli
+        country = next((c for c in countries(rs) if c["id"] == country_id), None)
+        service = next((s for s in services(rs, country_id) if s["id"] == service_id), None)
     except RexyzError as exc:
         raise AppError("PROVIDER_ERROR", str(exc), 502)
     prod = next((p for p in cat["products"] if p["id"] == product_id), None)
@@ -516,7 +558,7 @@ def create_order(db: Session, user_id: uuid.UUID, server: int, country_id: str, 
     anchor = ensure_catalog_rows(db)
     provider = ensure_provider(db)
     body: dict[str, Any] = {"productId": _num(product_id) or product_id, "countryId": _num(country_id) or country_id,
-                            "platformId": _num(service_id) or service_id, "server": server}
+                            "platformId": _num(service_id) or service_id, "server": rs}
     if operator_id:
         body["operatorId"] = _num(operator_id) or operator_id
     cname, sname = (country or {}).get("name") or country_id, (service or {}).get("name") or service_id
@@ -529,7 +571,8 @@ def create_order(db: Session, user_id: uuid.UUID, server: int, country_id: str, 
                            f"Saldo tidak mencukupi. Dibutuhkan {rupiah(total)}, saldo Anda {rupiah(user.balance)}", 402)
         order = Order(order_number=_order_number(), user_id=user.id, product_id=anchor.id, status="PENDING",
                       total_amount=total, source=source, idempotency_key=idempotency_key,
-                      target_data={"server": server, "country_id": country_id, "country": str(cname)[:120],
+                      target_data={"server": server, "server_name": SERVERS.get(server), "rexyz_server": rs,
+                                   "cancel_after": int(cfg["cancel_minutes"].get(str(server), 0)), "country_id": country_id, "country": str(cname)[:120],
                                    "service_id": service_id, "service": str(sname)[:120], "product_id": product_id,
                                    "product": prod["name"][:200], "operator_id": operator_id})
         db.add(order)
@@ -633,10 +676,26 @@ def refresh(db: Session, order: Order) -> Order:
     return order
 
 
+def cancel_at(order: Order) -> datetime | None:
+    """Waktu paling cepat pesanan boleh dibatalkan (aturan per tier server)."""
+    mins = _num((order.target_data or {}).get("cancel_after")) or 0
+    if mins <= 0 or not order.created_at:
+        return None
+    from datetime import timedelta
+    ca = order.created_at if order.created_at.tzinfo else order.created_at.replace(tzinfo=timezone.utc)
+    return ca + timedelta(minutes=mins)
+
+
 def do_action(db: Session, order: Order, action: str) -> Order:
     po = order.provider_order
     if not po or not po.external_order_id:
         raise AppError("ORDER_NOT_READY", "Nomor belum didapat, tunggu sebentar", 409)
+    if action == "cancel":
+        ca = cancel_at(order)
+        if ca and _now() < ca:
+            left = int((ca - _now()).total_seconds()) + 1
+            name = (order.target_data or {}).get("server_name") or "Server ini"
+            raise AppError("TOO_EARLY", f"{name}: pembatalan baru bisa dalam {left // 60} menit {left % 60} detik lagi", 409)
     try:
         res = RexyzClient().action(po.external_order_id, action)
     except RexyzError as exc:
@@ -661,7 +720,9 @@ def ser(order: Order) -> dict:
     po = order.provider_order
     d["nokos"] = {"phone": t.get("phone"), "otp": t.get("otp"), "otp_message": t.get("otp_message"),
                   "expires_at": t.get("expires_at"), "provider_status": po.status if po else None,
-                  "server": t.get("server"), "country": t.get("country"), "service": t.get("service"),
+                  "server": t.get("server"), "server_name": t.get("server_name") or SERVERS.get(t.get("server")),
+                  "cancel_at": cancel_at(order).isoformat() if cancel_at(order) else None,
+                  "country": t.get("country"), "service": t.get("service"),
                   "product": t.get("product"), "active": needs_refresh(order)}
     return d
 
