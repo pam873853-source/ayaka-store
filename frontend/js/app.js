@@ -89,7 +89,7 @@ const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"],
   [/genshin/i, "/assets/logos/genshin-impact.webp"], [/honor\s*of\s*kings|\bhok\b/i, "/assets/logos/honor-of-kings.webp"],
   [/call\s*of\s*duty|\bcodm\b/i, "/assets/logos/codm.webp"],
   [/remini/i, "/assets/logos/remini.webp"], [/pics\s*art/i, "/assets/logos/picsart.webp"],
-  [/netflix/i, "/assets/logos/netflix.webp"],
+  [/netflix/i, "/assets/logos/netflix.webp"], [/pop\s*vpn/i, "/assets/logos/popvpn.png"],
   [/^smm-indosmm\b/i, "/assets/icons/smm-panel.svg"], [/^nokos-rexyz\b/i, "/assets/icons/nokos.svg"]];
 /* Logo asli layanan OTP (file lokal /assets/services). Urutan penting: yang lebih spesifik dulu. */
 export const SVC_LOGOS = [
@@ -300,7 +300,7 @@ export const SHOWCASE_FALLBACK = [
   { name: "Alight Motion Pro", logo_url: "/assets/logos/alight-motion.png" }, { name: "Netflix", logo_url: "/assets/logos/netflix.webp" }, { name: "Spotify Premium", logo_url: L("spotify") },
   { name: "YouTube Premium", logo_url: L("youtube") }, { name: "Canva Pro", logo_url: L("canva") }, { name: "CapCut Pro", logo_url: "/assets/logos/capcut.png" },
   { name: "PicsArt", logo_url: "/assets/logos/picsart.webp" }, { name: "VSCO", logo_url: L("vsco") }, { name: "Remini", logo_url: "/assets/logos/remini.webp" },
-  { name: "Mobile Legends" }, { name: "Free Fire" }, { name: "PUBG Mobile", logo_url: L("pubg") },
+  { name: "PopVPN", logo_url: "/assets/logos/popvpn.png" }, { name: "Mobile Legends" }, { name: "Free Fire" }, { name: "PUBG Mobile", logo_url: L("pubg") },
   { name: "Genshin Impact" }, { name: "Roblox", logo_url: L("roblox") }, { name: "Call of Duty Mobile" }, { name: "Honor of Kings" }];
 
 /** Isi satu baris marquee. Baris diulang hingga cukup panjang lalu diduplikasi agar loop -50% mulus. */

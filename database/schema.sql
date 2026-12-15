@@ -617,7 +617,8 @@ FROM product_categories c,
   ('netflix','Netflix','Streaming film & serial','Akses katalog film dan serial Netflix.','/assets/logos/netflix.webp','COMING_SOON',6),
   ('vsco','VSCO','Filter & editor foto premium','Akses preset dan alat edit foto VSCO membership.','/assets/logos/vsco.svg','COMING_SOON',7),
   ('remini','Remini','Peningkat kualitas foto AI','Fitur Pro Remini untuk meningkatkan kualitas foto.','/assets/logos/remini.webp','COMING_SOON',8),
-  ('picsart','PicsArt','Editor foto & video kreatif','Fitur Gold PicsArt untuk editing kreatif.','/assets/logos/picsart.webp','COMING_SOON',9)
+  ('picsart','PicsArt','Editor foto & video kreatif','Fitur Gold PicsArt untuk editing kreatif.','/assets/logos/picsart.webp','COMING_SOON',9),
+  ('popvpn','PopVPN','VPN cepat & aman versi Premium','Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.','/assets/logos/popvpn.png','COMING_SOON',10)
  ) AS v(slug,name,short_desc,description,logo_url,status,sort_order)
 WHERE c.slug = 'app-premium'
 ON CONFLICT (slug) DO NOTHING;
@@ -625,6 +626,7 @@ ON CONFLICT (slug) DO NOTHING;
 -- Logo resmi Remini & PicsArt (perbarui database lama yang masih kosong / memakai logo glyph)
 UPDATE products SET logo_url = '/assets/logos/remini.webp' WHERE slug = 'remini' AND (logo_url IS NULL OR logo_url = '');
 UPDATE products SET logo_url = '/assets/logos/netflix.webp' WHERE slug = 'netflix' AND (logo_url IS NULL OR logo_url = '' OR logo_url = '/assets/logos/netflix.svg');
+UPDATE products SET logo_url = '/assets/logos/popvpn.png' WHERE slug = 'popvpn' AND (logo_url IS NULL OR logo_url = '');
 UPDATE products SET logo_url = '/assets/logos/picsart.webp' WHERE slug = 'picsart' AND (logo_url IS NULL OR logo_url = '' OR logo_url = '/assets/logos/picsart.svg');
 
 -- Game Top Up (semua COMING_SOON)

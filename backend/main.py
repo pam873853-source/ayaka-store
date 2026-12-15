@@ -39,6 +39,11 @@ async def lifespan(_: FastAPI):
     except Exception as exc:
         logging.getLogger("ayaka").warning("Tabel rating gagal dibuat: %s", exc)
     try:
+        from seed import ensure_extra_products
+        logging.getLogger("ayaka").info(ensure_extra_products())
+    except Exception as exc:  # jangan gagalkan startup
+        logging.getLogger("ayaka").warning("Produk tambahan gagal ditambahkan: %s", exc)
+    try:
         from seed import bootstrap_admin
         logging.getLogger("ayaka").info(bootstrap_admin())
     except Exception as exc:  # jangan gagalkan startup karena bootstrap

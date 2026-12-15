@@ -92,3 +92,28 @@ def ensure_admin_on_login(db, login: str, password: str):
 
 if __name__ == "__main__":
     print(bootstrap_admin())
+
+
+def ensure_extra_products() -> str:
+    """Tambahkan produk katalog baru ke database lama tanpa perlu menjalankan ulang schema.sql (idempoten)."""
+    from sqlalchemy import text
+    from database import SessionLocal
+    rows = [("popvpn", "PopVPN", "VPN cepat & aman versi Premium",
+             "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.",
+             "/assets/logos/popvpn.png", 10)]
+    with SessionLocal() as db:
+        n = 0
+        for slug, name, short, desc, logo, order in rows:
+            n += db.execute(text("""
+                INSERT INTO products (category_id, slug, name, short_desc, description, logo_url, status, track_stock,
+                                      fulfillment, input_fields, sort_order)
+                SELECT c.id, :slug, :name, :short, :desc, :logo, 'COMING_SOON', true, 'MANUAL',
+                       CAST(:fields AS jsonb), :ord
+                FROM product_categories c WHERE c.slug = 'app-premium'
+                ON CONFLICT (slug) DO NOTHING"""),
+                {"slug": slug, "name": name, "short": short, "desc": desc, "logo": logo, "ord": order,
+                 "fields": '[{"key":"email","label":"Email akun tujuan","type":"email","required":true}]'}).rowcount or 0
+            db.execute(text("UPDATE products SET logo_url = :logo WHERE slug = :slug AND (logo_url IS NULL OR logo_url = '')"),
+                       {"slug": slug, "logo": logo})
+        db.commit()
+    return f"Produk tambahan: {n} baru"
