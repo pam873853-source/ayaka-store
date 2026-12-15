@@ -250,15 +250,28 @@ def add_stock_accounts(pkg_id: uuid.UUID, body: StockAccountsIn, request: Reques
                                                                      StockAccount.status == "AVAILABLE")))
         added = 0
         base_ts = datetime.now(timezone.utc)
+        # Pengaman: baris sandi yang terkirim sebagai "akun" (tanpa '@', tepat setelah akun email
+        # yang belum punya sandi) digabung sebagai sandi akun sebelumnya, bukan stok baru.
+        merged: list[dict] = []
         for it in body.items:
             acc = clean_text(it.account, 500)
+            url = clean_text(it.generator_url, 1000) if it.generator_url else None
+            extra = clean_text(it.extra, 1000) if it.extra else None
+            prev = merged[-1] if merged else None
+            if (acc and "@" not in acc and " " not in acc and not url and not extra and prev
+                    and "@" in prev["account"] and not prev["extra"]):
+                prev["extra"] = f"Password: {acc}"
+                continue
+            merged.append({"account": acc, "generator_url": url, "extra": extra})
+        for it in merged:
+            acc = it["account"]
             if not acc or acc in existing:
                 continue
-            url = clean_text(it.generator_url, 1000) if it.generator_url else None
+            url = it["generator_url"]
             if url and not url.lower().startswith(("http://", "https://")):
                 raise AppError("VALIDATION_ERROR", f"Link generator untuk {acc} harus diawali http:// atau https://", 422)
             db.add(StockAccount(product_id=pkg.product_id, package_id=pkg.id, account=acc, generator_url=url,
-                                extra=clean_text(it.extra, 1000) if it.extra else None, created_by=cu.id,
+                                extra=it["extra"], created_by=cu.id,
                                 # urutan jual = urutan tempel (FIFO); beri selisih mikrodetik agar tidak sama
                                 created_at=base_ts + timedelta(microseconds=added)))
             existing.add(acc)

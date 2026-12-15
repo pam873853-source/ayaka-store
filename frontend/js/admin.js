@@ -208,19 +208,52 @@ async function vProducts(cat) {
 /* ------------------------------------------------------------------ App Premium & Game Top Up: harga, stok, Coming Soon (real-time) */
 /* Ubah teks tempelan menjadi daftar akun. Mendukung:
    - baris bergantian: "email" lalu "https://link-generator"
-   - satu baris: "email | https://link"  atau  "email https://link" */
+   - baris bergantian: "email" lalu "sandi" (mis. PopVPN) — baris sandi TIDAK dihitung sebagai akun baru
+   - satu baris: "email | sandi | https://link", "email sandi", "email:sandi", "email | https://link"
+   - berlabel: "Email: ..." / "Password: ..." / "Sandi: ..." / "Pass: ..." */
+const ACC_EMAIL_RE = /^[^\s@|]+@[^\s@|]+\.[^\s@|:]+$/;
+const ACC_URL_RE = /^https?:\/\//i;
+const ACC_PASS_LABEL = /^(?:password|passwd|pass|pw|pwd|sandi|kata\s*sandi)\s*[:=]\s*/i;
+const ACC_USER_LABEL = /^(?:email|e-mail|akun|account|user(?:name)?|login)\s*[:=]\s*/i;
 function parseAccounts(text) {
   const items = [];
+  const last = () => items[items.length - 1];
   for (const raw of String(text || "").split(/\r?\n/)) {
-    const line = raw.trim(); if (!line) continue;
-    const parts = line.split(/\s*\|\s*|\s+/).filter(Boolean);
-    const url = parts.find((x) => /^https?:\/\//i.test(x));
-    const acc = parts.filter((x) => x !== url).join(" ").trim();
-    if (acc) items.push({ account: acc, generator_url: url || null });
-    else if (url) {
-      const last = items[items.length - 1];
-      if (last && !last.generator_url) last.generator_url = url; else items.push({ account: "", generator_url: url, bad: true });
+    let line = raw.trim(); if (!line) continue;
+    // baris berlabel sandi → sandi untuk akun sebelumnya
+    if (ACC_PASS_LABEL.test(line)) {
+      const pw = line.replace(ACC_PASS_LABEL, "").trim(), l = last();
+      if (pw && l && !l.bad && !l.password) l.password = pw;
+      else if (pw) items.push({ account: "", generator_url: null, password: pw, bad: true });
+      continue;
     }
+    const labeledUser = ACC_USER_LABEL.test(line);
+    line = line.replace(ACC_USER_LABEL, "").trim(); if (!line) continue;
+    const parts = line.split(/\s*\|\s*|\s+/).filter(Boolean);
+    const url = parts.find((x) => ACC_URL_RE.test(x)) || null;
+    let rest = parts.filter((x) => x !== url);
+    // format "email:sandi"
+    if (rest.length === 1 && !ACC_EMAIL_RE.test(rest[0])) {
+      const m = rest[0].match(/^([^\s@|:]+@[^\s@|:]+\.[^\s@|:]+):(.+)$/);
+      if (m) rest = [m[1], m[2]];
+    }
+    const emailIdx = rest.findIndex((x) => ACC_EMAIL_RE.test(x));
+    if (emailIdx >= 0 || labeledUser || (rest.length > 1)) {
+      // baris akun baru: token pertama (atau email) = akun, sisanya = sandi
+      const i = emailIdx >= 0 ? emailIdx : 0;
+      const account = rest[i], password = rest.filter((_, j) => j !== i).join(" ").trim() || null;
+      items.push({ account, generator_url: url, password });
+      continue;
+    }
+    if (!rest.length && url) { // hanya link generator → milik akun sebelumnya
+      const l = last();
+      if (l && !l.bad && !l.generator_url) l.generator_url = url; else items.push({ account: "", generator_url: url, bad: true });
+      continue;
+    }
+    // satu token tanpa "@": sandi untuk akun sebelumnya bila belum punya sandi, selain itu akun (username) baru
+    const tok = rest[0], l = last();
+    if (l && !l.bad && !l.password) { l.password = tok; if (url && !l.generator_url) l.generator_url = url; }
+    else items.push({ account: tok, generator_url: url, password: null });
   }
   return items;
 }
@@ -229,8 +262,8 @@ function accountsModal(p, k, onChange) {
   const m = modal({ title: `Stok akun — ${p.name} · ${k.name}`, wide: true, body: `<div class="stack">
       <p class="hint" style="margin:0">Setiap akun = 1 stok. Saat ada yang beli, akun teratas yang tersedia langsung dikirim ke pembeli beserta link generator email-nya, dan pesanan otomatis <strong>SUCCESS</strong>.</p>
       <form class="stack-sm" data-acc-form novalidate>
-        <div class="field"><label>Tempel akun (email lalu link generator di baris berikutnya, atau <code>email | link</code> per baris)</label>
-          <textarea class="textarea" name="bulk" rows="7" spellcheck="false" style="font-family:var(--font-mono,monospace);font-size:.85rem" placeholder="akun1@domain.com&#10;https://generator.email/domain.com/akun1&#10;akun2@domain.com&#10;https://generator.email/domain.com/akun2"></textarea></div>
+        <div class="field"><label>Tempel akun (email lalu sandi / link generator di baris berikutnya, atau <code>email | sandi</code> / <code>email | link</code> per baris)</label>
+          <textarea class="textarea" name="bulk" rows="7" spellcheck="false" style="font-family:var(--font-mono,monospace);font-size:.85rem" placeholder="akun1@domain.com&#10;sandiAkun1&#10;akun2@domain.com&#10;https://generator.email/domain.com/akun2"></textarea></div>
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><small class="faint" data-acc-preview>0 akun terbaca</small>
           <button class="btn btn-primary" type="submit" data-acc-save>${icon("plus")} Tambah ke stok</button></div>
       </form>
@@ -238,10 +271,12 @@ function accountsModal(p, k, onChange) {
   const root = m.root, ta = root.querySelector("[name=bulk]"), prev = root.querySelector("[data-acc-preview]");
   ta.addEventListener("input", () => {
     const it = parseAccounts(ta.value), bad = it.filter((x) => x.bad).length, ok = it.length - bad;
-    prev.textContent = `${ok} akun terbaca · ${it.filter((x) => !x.bad && x.generator_url).length} dengan link generator${bad ? ` · ${bad} link tanpa email (diabaikan)` : ""}`;
+    const good = it.filter((x) => !x.bad);
+    prev.textContent = `${ok} akun terbaca · ${good.filter((x) => x.password).length} dengan sandi · ${good.filter((x) => x.generator_url).length} dengan link generator${bad ? ` · ${bad} baris tanpa email (diabaikan)` : ""}`;
   });
   const row = (a) => `<div class="acc-item ${a.status === "SOLD" ? "sold" : ""}" style="display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.6rem .75rem;border:1px solid var(--border);border-radius:10px;flex-wrap:wrap">
       <div class="stack-sm" style="gap:.15rem;min-width:0;flex:1 1 220px"><strong style="word-break:break-all">${esc(a.account)}</strong>
+        ${a.extra ? `<small class="faint" style="word-break:break-all">${esc(a.extra)}</small>` : ""}
         ${a.generator_url ? `<a href="${esc(a.generator_url)}" target="_blank" rel="noopener noreferrer" class="faint" style="word-break:break-all;font-size:.8rem">${esc(a.generator_url)}</a>` : '<small class="faint">Tanpa link generator</small>'}
         ${a.status === "SOLD" ? `<small class="faint">Terjual${a.order_number ? ` · ${esc(a.order_number)}` : ""}${a.sold_at ? ` · ${esc(dt(a.sold_at))}` : ""}</small>` : ""}</div>
       <div class="row" style="gap:.4rem">${a.status === "SOLD" ? '<span class="badge success">Terjual</span>' : '<span class="badge available">Tersedia</span>'}
@@ -271,7 +306,7 @@ function accountsModal(p, k, onChange) {
   };
   root.querySelector("[data-acc-form]").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const items = parseAccounts(ta.value).filter((x) => !x.bad).map(({ account, generator_url }) => ({ account, generator_url }));
+    const items = parseAccounts(ta.value).filter((x) => !x.bad).map(({ account, generator_url, password }) => ({ account, generator_url, extra: password ? `Password: ${password}` : null }));
     if (!items.length) { toast("Belum ada akun", "Tempel email akun (dan link generator) dulu.", "error"); ta.focus(); return; }
     const b = root.querySelector("[data-acc-save]"); setLoading(b, true);
     try {
