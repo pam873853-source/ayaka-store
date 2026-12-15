@@ -166,3 +166,13 @@ def admin_patch(body: NokosSettingsIn, request: Request, db: Session = Depends(g
     audit(db, cu.id, "nokos.settings", "system", "nokos", cur, client_ip(request))
     db.commit()
     return ok(nokos.nokos_settings(db))
+
+
+@admin_router.get("/raw")
+def admin_raw(server: int = Query(1, ge=1, le=9), country_id: str | None = None, service_id: str | None = None,
+              db: Session = Depends(get_db), _: CurrentUser = Depends(admin_perm("providers.manage"))):
+    """Diagnosis: struktur mentah respons /catalog REXYZ (server = nomor server REXYZ, bukan tier)."""
+    if not nokos.configured():
+        raise AppError("NOKOS_NOT_CONFIGURED", "Layanan nokos belum aktif", 503)
+    return ok(_provider(nokos.raw_summary, server, _id(country_id, "Negara") if country_id else None,
+                        _id(service_id, "Layanan") if service_id else None))

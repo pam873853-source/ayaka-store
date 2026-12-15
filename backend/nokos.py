@@ -267,30 +267,110 @@ def services(server: int, country_id: str) -> list[dict]:
     return out
 
 
+_PAGE_KEYS = ("pagination", "meta", "paging", "page_info")
+
+
+def _page_info(data: Any) -> tuple[int, int] | None:
+    """(halaman_sekarang, total_halaman) bila respons katalog berhalaman."""
+    for src in (data, data.get("data") if isinstance(data, dict) else None):
+        if not isinstance(src, dict):
+            continue
+        for meta in [src] + [src.get(k) for k in _PAGE_KEYS if isinstance(src.get(k), dict)]:
+            cur = _num(_first(meta, "page", "current_page", "currentPage"))
+            last = _num(_first(meta, "last_page", "lastPage", "total_pages", "totalPages", "pages"))
+            if last is None:
+                total, per = _num(_first(meta, "total", "total_items", "totalItems")), _num(_first(meta, "per_page", "perPage", "limit"))
+                if total and per:
+                    last = -(-total // per)
+            if cur and last:
+                return cur, last
+            if cur and (meta.get("has_more") or meta.get("hasMore") or meta.get("next_page") or meta.get("nextPage")):
+                return cur, cur + 1
+    return None
+
+
+def _all_pages(server: int, country_id: str, service_id: str, fresh: bool) -> list:
+    """Halaman 1 lewat cache + halaman berikutnya (maks. 10) bila API memakai paginasi."""
+    first = _cached_catalog(server, country_id, service_id, fresh=fresh)
+    pages, info = [first], _page_info(first)
+    if not info:
+        return pages
+    key = ("pages", server, country_id, service_id)
+    hit = _CACHE.get(key)
+    if hit and not fresh and time.monotonic() - hit[0] < CATALOG_TTL:
+        return pages + hit[1]
+    extra, page, last = [], info[0], min(info[1], 10)
+    while page < last:
+        page += 1
+        try:
+            d = RexyzClient().catalog(server=server, country_id=country_id, service_id=service_id, page=page)
+        except RexyzError:
+            break
+        extra.append(d)
+        nxt = _page_info(d)
+        if not nxt or not _pick_list(d, "products", "items"):
+            break
+        last = min(max(last, nxt[1]), 10)
+    _CACHE[key] = (time.monotonic(), extra)
+    return pages + extra
+
+
+def _raw_products(data: Any) -> list[tuple[dict, Any, Any]]:
+    """Produk tingkat atas + produk yang dikelompokkan per operator: (produk, operator_id, nama_operator)."""
+    out = [(p, None, None) for p in _pick_list(data, "products", "items") if isinstance(p, dict)]
+    for o in _pick_list(data, "operators"):
+        if not isinstance(o, dict):
+            continue
+        oid, oname = _first(o, "id", "operator_id", "operatorId"), _first(o, "name", "title", "operator")
+        for p in _pick_list(o, "products", "items", "prices"):
+            if isinstance(p, dict):
+                out.append((p, oid, oname))
+    return out
+
+
 def products(server: int, country_id: str, service_id: str, markup: float, fresh: bool = False) -> dict:
-    data = _cached_catalog(server, country_id, service_id, fresh=fresh)
+    pages = _all_pages(server, country_id, service_id, fresh)
+    data = pages[0]
     ops = []
     for o in _pick_list(data, "operators"):
         if isinstance(o, dict) and _first(o, "id", "operator_id") is not None:
             ops.append({"id": str(_first(o, "id", "operator_id")), "name": str(_first(o, "name", "title") or "")})
         elif isinstance(o, (str, int)):
             ops.append({"id": str(o), "name": str(o)})
-    items = []
-    for p in _pick_list(data, "products", "items"):
-        if not isinstance(p, dict):
-            continue
-        pid = _first(p, "id", "product_id", "productId")
-        price = _first(p, "price", "api_price", "harga")
-        if pid is None or _to_dec(price) <= 0:
-            continue
-        stock = _first(p, "stock", "available", "count", "qty")
-        op = _first(p, "operator_id", "operatorId", "operator")
-        items.append({"id": str(pid), "name": str(_first(p, "name", "title", "productName") or f"Produk {pid}"),
-                      "operator_id": str(op) if op is not None else None,
-                      "operator": _first(p, "operator_name", "operatorName") or (str(op) if op is not None and not str(op).isdigit() else None),
-                      "stock": _num(stock), "price": float(sell_price(price, markup)), "_api_price": float(_to_dec(price))})
+    items, seen = [], set()
+    for page in pages:
+        for p, g_oid, g_oname in _raw_products(page):
+            pid = _first(p, "id", "product_id", "productId")
+            price = _first(p, "price", "api_price", "harga")
+            if pid is None or _to_dec(price) <= 0:
+                continue
+            stock = _first(p, "stock", "available", "count", "qty")
+            op = _first(p, "operator_id", "operatorId", "operator")
+            op = op if op is not None else g_oid
+            k = (str(pid), str(op))
+            if k in seen:
+                continue
+            seen.add(k)
+            items.append({"id": str(pid), "name": str(_first(p, "name", "title", "productName") or f"Produk {pid}"),
+                          "operator_id": str(op) if op is not None else None,
+                          "operator": _first(p, "operator_name", "operatorName") or g_oname
+                          or (str(op) if op is not None and not str(op).isdigit() else None),
+                          "stock": _num(stock), "price": float(sell_price(price, markup)), "_api_price": float(_to_dec(price))})
     items.sort(key=lambda x: x["price"])
     return {"operators": ops, "products": items}
+
+
+def raw_summary(server: int, country_id: str | None, service_id: str | None) -> dict:
+    """Ringkasan struktur respons katalog REXYZ (untuk diagnosis admin, tanpa data sensitif)."""
+    data = RexyzClient().catalog(server=server, country_id=country_id, service_id=service_id)
+
+    def shape(v: Any, depth: int = 0) -> Any:
+        if isinstance(v, dict):
+            return {k: shape(x, depth + 1) for k, x in list(v.items())[:40]} if depth < 3 else "{…}"
+        if isinstance(v, list):
+            return {"_list_len": len(v), "_first": shape(v[0], depth + 1) if v else None}
+        return v if not isinstance(v, str) else v[:80]
+    return {"shape": shape(data), "page_info": _page_info(data), "raw_products": len(_raw_products(data))}
 
 
 # ------------------------------------------------------------------ indeks layanan gabungan
