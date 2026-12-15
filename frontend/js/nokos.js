@@ -93,6 +93,42 @@ const loadCountries = () => load(`/api/nokos/countries?server=${st.server}`, "co
 const loadServices = () => load(`/api/nokos/services?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}`, "services");
 const loadProducts = () => load(`/api/nokos/products?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}&service_id=${encodeURIComponent(st.service.id)}`, "products");
 
+/* Logo asli layanan OTP (file lokal /assets/services). Urutan penting: yang lebih spesifik dulu. */
+const SVC_LOGOS = [
+  [/whats\s*app|\bwa\b/, "whatsapp"], [/telegram|\btg\b/, "telegram"], [/messenger/, "messenger"], [/threads/, "threads"],
+  [/instagram|\big\b/, "instagram"], [/facebook|\bfb\b|\bmeta\b/, "facebook"], [/google/, "google"], [/youtube/, "youtube"], [/gmail/, "gmail"],
+  [/tik\s*tok|douyin/, "tiktok"], [/shopee/, "shopee"], [/gojek|go\s*jek/, "gojek"],
+  [/\bgrab/, "grab"], [/\bline\b/, "line"], [/we\s*chat|weixin/, "wechat"], [/twitter|^x$|\bx\.com\b|\bx \(twitter\)/, "x"],
+  [/discord/, "discord"], [/microsoft|outlook|hotmail|\bmsn\b|\bbing\b|skype/, "microsoft"], [/apple|icloud|\bitunes\b/, "apple"],
+  [/netflix/, "netflix"], [/spotify/, "spotify"], [/\buber/, "uber"], [/tinder/, "tinder"], [/snap\s*chat/, "snapchat"],
+  [/signal/, "signal"], [/viber/, "viber"], [/kakao/, "kakaotalk"], [/steam/, "steam"], [/pay\s*pal/, "paypal"],
+  [/linked\s*in/, "linkedin"], [/bukalapak/, "bukalapak"], [/blibli/, "blibli"], [/aliexpress/, "aliexpress"],
+  [/alipay/, "alipay"], [/alibaba/, "alibabadotcom"], [/zalo/, "zalo"], [/airbnb/, "airbnb"], [/binance/, "binance"],
+  [/\bokx\b|okex/, "okx"], [/coinbase/, "coinbase"], [/\bebay/, "ebay"], [/shopify/, "shopify"], [/\bvk\b|vkontakte/, "vk"],
+  [/naver/, "naver"], [/\blyft/, "lyft"], [/foodpanda/, "foodpanda"], [/twitch/, "twitch"], [/pinterest/, "pinterest"],
+  [/reddit/, "reddit"], [/tumblr/, "tumblr"], [/badoo/, "badoo"], [/\bzoom\b/, "zoom"], [/kucoin/, "kucoin"],
+  [/huawei/, "huawei"], [/xiaomi|\bmi\b account/, "xiaomi"], [/samsung/, "samsung"], [/\boppo\b/, "oppo"], [/\bvivo\b/, "vivo"],
+];
+/* Layanan tanpa file logo: tile monogram berwarna brand. */
+const SVC_MONO = [
+  [/tokopedia/, "T", "#42B549"], [/lazada/, "L", "#0F146D"], [/\bovo\b/, "OVO", "#4C3494"], [/\bdana\b/, "D", "#118EEA"],
+  [/gopay/, "GP", "#00AED6"], [/amazon/, "a", "#232F3E"], [/yahoo/, "Y!", "#6001D2"], [/openai|chat\s*gpt/, "AI", "#10A37F"],
+  [/truecaller/, "TC", "#0087FF"], [/traveloka/, "T", "#1BA0E2"], [/bigo/, "B", "#00C2FF"], [/michat/, "M", "#F8562C"],
+  [/bybit/, "B", "#F7A600"], [/yandex/, "Я", "#FC3F1D"], [/\bqq\b|tencent/, "QQ", "#12B7F5"], [/bumble/, "b", "#FFC629"],
+];
+const svcNorm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_-]+/g, " ").trim();
+function svcLogo(svc) {
+  const n = svcNorm(svc?.name || svc);
+  const hit = SVC_LOGOS.find(([re]) => re.test(n));
+  if (hit) return `<span class="nk-logo"><img src="/assets/services/${hit[1]}.svg" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
+  const mono = SVC_MONO.find(([re]) => re.test(n));
+  if (mono) return `<span class="nk-logo nk-mono" style="background:${mono[2]}">${esc(mono[1])}</span>`;
+  const url = svc && typeof svc === "object" ? svc.icon : null;
+  if (url && /^https:\/\//.test(String(url))) return `<span class="nk-logo"><img src="${esc(url)}" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
+  const ini = n.replace(/[^a-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  return `<span class="nk-logo nk-mono">${esc(ini)}</span>`;
+}
+
 function renderList() {
   const words = norm($("#nk-q").value).split(" ").filter(Boolean);
   const ok = (t) => { const h = norm(t); return words.every((w) => h.includes(w)); };
@@ -105,7 +141,7 @@ function renderList() {
   } else if (!st.service) {
     const rows = lists.services.filter((s) => ok(`${s.name} ${s.id}`));
     list.className = "nk-list nk-grid";
-    list.innerHTML = rows.length ? rows.map((s) => `<button class="nk-item" data-pick="service" data-id="${esc(s.id)}">${icon("phone")}<span>${esc(s.name)}</span></button>`).join("")
+    list.innerHTML = rows.length ? rows.map((s) => `<button class="nk-item" data-pick="service" data-id="${esc(s.id)}">${svcLogo(s)}<span>${esc(s.name)}</span></button>`).join("")
       : emptyState("Layanan tidak ditemukan", "", "search");
   } else {
     const rows = lists.products.filter((p) => ok(`${p.name} ${p.operator || ""} ${p.operator_id || ""}`));
@@ -180,8 +216,8 @@ function activeCard(o) {
   const n = o.nokos;
   const waiting = !n.otp;
   return `<article class="card nk-card" data-oid="${esc(o.id)}">
-    <div class="row-between wrap"><div class="stack-sm" style="gap:.1rem"><strong>${esc(n.service || "")} · ${esc(n.country || "")}</strong>
-      <span class="faint mono">${esc(o.order_number)}</span></div>
+    <div class="row-between wrap"><div class="row" style="gap:.6rem;min-width:0">${svcLogo(n.service)}<div class="stack-sm" style="gap:.1rem"><strong>${esc(n.service || "")} · ${esc(n.country || "")}</strong>
+      <span class="faint mono">${esc(o.order_number)}</span></div></div>
       <div class="row" style="gap:.4rem">${n.expires_at ? `<span class="badge plain mono" title="Sisa waktu">${icon("clock")}<span data-exp="${esc(n.expires_at)}">${left(n.expires_at)}</span></span>` : ""}${badge(o.status)}</div></div>
     <div class="nk-field"><span class="faint">Nomor</span><div class="row-between"><strong class="mono nk-big">${esc(n.phone || "Menunggu nomor…")}</strong>
       ${n.phone ? `<button class="btn btn-sm" data-copy="${esc(n.phone)}">${icon("copy")} Salin</button>` : ""}</div></div>
@@ -200,10 +236,10 @@ function renderOrders() {
   if (wrap) { wrap.classList.toggle("hidden", !act.length); $("#nk-active").innerHTML = act.map(activeCard).join(""); }
   const h = $("#nk-history"); if (!h) return;
   const past = orders.filter((o) => !o.nokos?.active);
-  h.innerHTML = past.length ? `<div class="nk-list">${past.map((o) => `<article class="smm-row"><div class="smm-main">
+  h.innerHTML = past.length ? `<div class="nk-list">${past.map((o) => `<article class="smm-row"><div class="row" style="gap:.6rem;min-width:0;flex:1">${svcLogo(o.nokos?.service)}<div class="smm-main">
       <h4>${esc(o.nokos?.service || "")} · ${esc(o.nokos?.country || "")}</h4>
       <span class="faint mono">${esc(o.nokos?.phone || "-")}${o.nokos?.otp ? ` · OTP ${esc(o.nokos.otp)}` : ""}</span>
-      <span class="faint">${dt(o.created_at)}${o.failure_reason ? ` · ${esc(o.failure_reason)}` : ""}</span></div>
+      <span class="faint">${dt(o.created_at)}${o.failure_reason ? ` · ${esc(o.failure_reason)}` : ""}</span></div></div>
       <div class="smm-side"><strong>${rupiah(o.total_amount)}</strong>${badge(o.status)}</div></article>`).join("")}</div>`
     : emptyState("Belum ada riwayat", act.length ? "Nomor aktif tampil di atas." : "Pesanan nokos Anda akan tampil di sini.", "receipt");
 }

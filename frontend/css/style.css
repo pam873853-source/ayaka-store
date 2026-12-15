@@ -965,3 +965,10 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .grid-tiles > .hint { grid-column: 1 / -1; }
 .app-shell .grid-tiles, .content .grid-tiles { grid-template-columns: repeat(auto-fill, minmax(min(30%, 120px), 1fr)); }
 @media (max-width: 599px) { .content .grid-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Nokos: logo asli layanan OTP */
+.nk-logo { flex: none; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: #fff; box-shadow: 0 0 0 1px var(--border); }
+.nk-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nk-logo.nk-mono { background: var(--card-2); color: #fff; font-weight: 700; font-size: .66rem; letter-spacing: -.02em; box-shadow: none; overflow: visible; white-space: nowrap; }
+.nk-logo.nk-mono:not([style]) { color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.nk-item .nk-logo { overflow: hidden; }
+.nk-card .nk-logo, .smm-row .nk-logo { width: 36px; height: 36px; border-radius: 10px; }
