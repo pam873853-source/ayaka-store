@@ -321,6 +321,15 @@ def _save_index(db: Session, server: int, idx: dict) -> None:
     _save_key(db, f"nokos_index_{server}", idx)
 
 
+PRIORITY_COUNTRIES = ("indonesia", "malaysia", "philippines", "vietnam", "thailand", "india", "usa",
+                      "united states", "united kingdom", "england", "russia", "brazil", "canada")
+
+
+def _country_rank(c: dict) -> int:
+    n = str(c.get("name") or "").lower()
+    return next((i for i, k in enumerate(PRIORITY_COUNTRIES) if k in n), len(PRIORITY_COUNTRIES))
+
+
 def _build_index(server: int, prev: dict | None) -> dict:
     """Bangun/lanjutkan indeks. Negara yang belum sempat diambil dicatat di 'pending'."""
     from concurrent.futures import ThreadPoolExecutor, wait
@@ -332,6 +341,7 @@ def _build_index(server: int, prev: dict | None) -> dict:
     svcs: dict[str, dict] = {} if not resume else {k: dict(v) for k, v in prev["services"].items()}
     links: dict[str, list] = {} if not resume else {k: list(v) for k, v in prev["map"].items()}
     todo = [c for c in (prev["pending"] if resume else list(cmap)) if c in cmap]
+    todo.sort(key=lambda c: _country_rank(cmap[c]))  # Indonesia & negara populer diambil lebih dulu
     if resume:  # buang data negara yang akan diambil ulang
         for k in links:
             links[k] = [x for x in links[k] if x[0] not in set(todo)]
