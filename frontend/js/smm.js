@@ -1,11 +1,24 @@
 // Halaman SMM Panel: semua layanan IndoSMM (real-time dari backend), pencarian, dan pemesanan.
 import { get, post } from "./api.js";
 import { currentSession } from "./auth.js";
-import { $, $$, ago, badge, dt, emptyState, esc, icon, modal, num, refreshBalance, rupiah, setLoading, showFieldErrors, toast, toastError } from "./app.js";
+import { $, $$, ago, badge, dt, emptyState, esc, icon, svcLogo, modal, num, refreshBalance, rupiah, setLoading, showFieldErrors, toast, toastError } from "./app.js";
 
 const PER_PAGE = 50;
 const SUMMARY_MS = 10000;
-let state = { q: "", category: "", sort: "default", page: 1 };
+let state = { q: "", category: "", sort: "default", page: 1, platform: "" };
+
+// Grid platform (harus sama urutan & kata kuncinya dengan SMM_PLATFORMS di backend/smm.py)
+const PLATFORMS = [
+  ["threads", "Threads", ["threads"]], ["instagram", "Instagram", ["instagram"]], ["tiktok", "TikTok", ["tiktok", "tik tok"]],
+  ["youtube", "YouTube", ["youtube"]], ["facebook", "Facebook", ["facebook"]], ["telegram", "Telegram", ["telegram"]],
+  ["twitter", "X / Twitter", ["twitter", "x.com"]], ["whatsapp", "WhatsApp", ["whatsapp"]], ["shopee", "Shopee", ["shopee"]],
+  ["spotify", "Spotify", ["spotify"]], ["discord", "Discord", ["discord"]], ["twitch", "Twitch", ["twitch"]],
+  ["linkedin", "LinkedIn", ["linkedin"]], ["pinterest", "Pinterest", ["pinterest"]], ["snapchat", "Snapchat", ["snapchat"]],
+  ["soundcloud", "SoundCloud", ["soundcloud"]], ["google", "Google", ["google"]], ["website", "Website Traffic", ["website", "traffic", "web "]],
+];
+const platformOf = (cat) => { const c = String(cat || "").toLowerCase(); return (PLATFORMS.find(([, , kws]) => kws.some((k) => c.includes(k))) || ["lainnya"])[0]; };
+const platformName = (k) => (PLATFORMS.find(([key]) => key === k) || [k, "Lainnya"])[1];
+const svcBrand = (s) => { const k = platformOf(s.category); return k === "lainnya" ? (s.name || s.category) : platformName(k); };
 let reqSeq = 0;
 
 const priceOf = (svc, qty) => svc.type.toLowerCase() === "package" ? Math.ceil(svc.rate_per_1000) : Math.ceil((svc.rate_per_1000 * qty) / 1000);
@@ -18,6 +31,8 @@ export async function initSmm() {
       <div class="row wrap"><span class="hint" data-sync-info></span></div></div>
     <div id="smm-off" class="hidden"></div>
     <section class="card stack reveal" id="smm-catalog">
+      <div class="row-between"><h3 class="h3">Pilih platform</h3><span class="hint" data-plat-info></span></div>
+      <div class="grid-tiles smm-plat-grid" data-plat aria-label="Platform"></div>
       <div class="smm-filters">
         <label class="field grow"><span class="sr-only">Cari layanan</span><input class="input" type="search" placeholder="Cari nama layanan atau ID…" data-q autocomplete="off"></label>
         <label class="field"><span class="sr-only">Kategori</span><select class="input" data-cat><option value="">Semua kategori</option></select></label>
@@ -52,17 +67,46 @@ function syncInfo(st) {
   if (el) el.textContent = st.last_sync_at ? `Sinkron terakhir ${ago(st.last_sync_at)} · ${num(st.total_services)} layanan` : "Menyinkronkan layanan…";
 }
 
+let allCats = [];
+function fillCatSelect() {
+  const sel = $("[data-cat]"); if (!sel) return;
+  const cats = allCats.filter((c) => !state.platform || platformOf(c.name) === state.platform);
+  sel.innerHTML = `<option value="">${state.platform ? "Semua kategori " + esc(platformName(state.platform)) : "Semua kategori"}</option>` +
+    cats.map((c) => `<option value="${esc(c.name)}">${esc(c.name)} (${num(c.count)})</option>`).join("");
+  sel.value = cats.some((c) => c.name === state.category) ? state.category : "";
+}
+function renderPlatforms() {
+  const box = $("[data-plat]"); if (!box) return;
+  const cnt = {};
+  allCats.forEach((c) => { const k = platformOf(c.name); cnt[k] = (cnt[k] || 0) + c.count; });
+  const keys = [...PLATFORMS.map(([k]) => k), "lainnya"].filter((k) => cnt[k]);
+  const total = Object.values(cnt).reduce((a, b) => a + b, 0);
+  const tile = (k, name, n, logoHtml) => `<button type="button" class="card card-hover p-tile smm-plat ${state.platform === k ? "is-active" : ""}" data-p="${esc(k)}" aria-pressed="${state.platform === k}">
+    ${logoHtml}<h3>${esc(name)}</h3><span class="pt-sub">${num(n)} layanan</span></button>`;
+  box.innerHTML = tile("", "Semua", total, `<span class="nk-logo lg"><img src="/assets/icons/smm-panel.svg" alt="" width="56" height="56"></span>`) +
+    keys.map((k) => tile(k, platformName(k), cnt[k], k === "lainnya" ? `<span class="nk-logo nk-mono lg">${icon("box")}</span>` : svcLogo(platformName(k) === "X / Twitter" ? "twitter" : platformName(k), "lg"))).join("");
+  const info = $("[data-plat-info]"); if (info) info.textContent = state.platform ? platformName(state.platform) : `${num(keys.length)} platform`;
+}
+
 async function loadCategories() {
   try {
     const { data } = await get("/api/smm/categories");
-    $("[data-cat]").insertAdjacentHTML("beforeend", data.map((c) => `<option value="${esc(c.name)}">${esc(c.name)} (${num(c.count)})</option>`).join(""));
-  } catch { /* filter tetap jalan tanpa daftar kategori */ }
+    allCats = data;
+    renderPlatforms();
+    fillCatSelect();
+  } catch { $("[data-plat]").innerHTML = ""; /* filter tetap jalan tanpa daftar kategori */ }
 }
 
 function bindFilters() {
   let t;
   $("[data-q]").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; loadServices(); }, 300); });
   $("[data-cat]").addEventListener("change", (e) => { state.category = e.target.value; state.page = 1; loadServices(); });
+  $("[data-plat]").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-p]"); if (!b) return;
+    state.platform = b.dataset.p; state.category = ""; state.page = 1;
+    renderPlatforms(); fillCatSelect(); loadServices();
+    $("[data-list]").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   $("[data-sort]").addEventListener("change", (e) => { state.sort = e.target.value; state.page = 1; loadServices(); });
   $("[data-pager]").addEventListener("click", (e) => {
     const b = e.target.closest("[data-pg]"); if (!b) return;
@@ -82,6 +126,7 @@ async function loadServices() {
   const p = new URLSearchParams({ page: state.page, per_page: PER_PAGE, sort: state.sort });
   if (state.q) p.set("q", state.q);
   if (state.category) p.set("category", state.category);
+  if (state.platform) p.set("platform", state.platform);
   try {
     const { data, meta } = await get("/api/smm/services?" + p);
     if (my !== reqSeq) return;
@@ -99,9 +144,9 @@ function svcRow(s) {
   const pkg = s.type.toLowerCase() === "package";
   const json = esc(JSON.stringify(s));
   return `<article class="smm-row" data-svc="${json}">
-    <div class="smm-main"><div class="row wrap" style="gap:.4rem"><span class="badge plain mono">#${esc(s.id)}</span><span class="badge plain">${esc(s.type)}</span>
+    <div class="row smm-row-main" style="gap:.7rem;min-width:0;flex:1;align-items:flex-start">${svcLogo(svcBrand(s))}<div class="smm-main"><div class="row wrap" style="gap:.4rem"><span class="badge plain mono">#${esc(s.id)}</span><span class="badge plain">${esc(s.type)}</span>
       ${s.refill ? '<span class="badge plain">Refill</span>' : ""}</div>
-      <h4>${esc(s.name)}</h4><span class="faint smm-cat">${esc(s.category)}</span></div>
+      <h4>${esc(s.name)}</h4><span class="faint smm-cat">${esc(s.category)}</span></div></div>
     <div class="smm-side"><div class="stack-sm" style="gap:.05rem;text-align:right"><strong>${rupiah(s.rate_per_1000)}</strong><span class="faint">${pkg ? "per paket" : "per 1.000"} · min ${num(s.min)} / maks ${num(s.max)}</span></div>
       ${s.orderable ? `<button class="btn btn-primary btn-sm" data-order>Pesan</button>` : `<span class="hint" title="Tipe layanan ini belum didukung form website">Belum didukung</span>`}</div>
   </article>`;
@@ -113,7 +158,7 @@ function openOrder(svc) {
   const pkg = typ === "package", cc = typ === "custom comments";
   const m = modal({ title: "Pesan layanan SMM", body: `
     <form class="stack" data-f novalidate>
-      <div class="card-sub stack-sm"><strong>${esc(svc.name)}</strong><span class="faint">#${esc(svc.id)} · ${esc(svc.category)}</span>
+      <div class="card-sub stack-sm"><div class="order-brand" style="margin:0 0 .35rem;padding:0;border:0;background:none">${svcLogo(svcBrand(svc), "xl")}<div class="stack-sm" style="gap:.1rem;min-width:0"><strong>${esc(svc.name)}</strong><span class="faint">#${esc(svc.id)} · ${esc(svc.category)}</span></div></div>
         ${svc.description ? `<p class="muted" style="white-space:pre-line;font-size:.85rem;margin:.3rem 0 0">${esc(svc.description)}</p>` : ""}</div>
       <label class="field"><span class="label">Link / target</span><input class="input" name="link" required maxlength="500" placeholder="https://instagram.com/username" autocomplete="off"><span class="field-error"></span></label>
       ${cc ? `<label class="field"><span class="label">Komentar (satu per baris)</span><textarea class="input" name="comments" rows="5" placeholder="Mantap!\nKeren banget"></textarea><span class="hint" data-cc-count></span><span class="field-error"></span></label>`
@@ -178,7 +223,7 @@ async function loadOrders() {
     const { data } = await get("/api/smm/orders?limit=20");
     box.innerHTML = data.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Pesanan</th><th>Layanan</th><th>Target</th><th>Total</th><th>Status</th></tr></thead><tbody>
       ${data.map((o) => `<tr><td><span class="mono">${esc(o.order_number)}</span><br><small class="faint">${dt(o.created_at)}</small></td>
-        <td>${esc(o.target?.service || o.items?.[0]?.package_name || "-")}<br><small class="faint">#${esc(o.target?.service_id || "")} · ${num(o.items?.[0]?.quantity || 0)}</small></td>
+        <td><div class="row" style="gap:.5rem;align-items:flex-start">${svcLogo(o.target?.service || o.items?.[0]?.package_name || "")}<div>${esc(o.target?.service || o.items?.[0]?.package_name || "-")}<br><small class="faint">#${esc(o.target?.service_id || "")} · ${num(o.items?.[0]?.quantity || 0)}</small></div></div></td>
         <td class="truncate" style="max-width:220px">${esc(o.target?.link || "-")}</td><td>${rupiah(o.total_amount)}</td>
         <td>${badge(o.status)}${o.provider?.remains ? `<br><small class="faint">Sisa ${num(o.provider.remains)}</small>` : ""}${o.failure_reason ? `<br><small class="faint">${esc(o.failure_reason)}</small>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : emptyState("Belum ada pesanan SMM", "Pesanan yang Anda buat akan tampil di sini.", "receipt");

@@ -91,6 +91,41 @@ const OFFICIAL_LOGOS = [[/alight\s*motion/i, "/assets/logos/alight-motion.png"],
   [/remini/i, "/assets/logos/remini.webp"], [/pics\s*art/i, "/assets/logos/picsart.webp"],
   [/netflix/i, "/assets/logos/netflix.webp"],
   [/^smm-indosmm\b/i, "/assets/icons/smm-panel.svg"], [/^nokos-rexyz\b/i, "/assets/icons/nokos.svg"]];
+/* Logo asli layanan OTP (file lokal /assets/services). Urutan penting: yang lebih spesifik dulu. */
+export const SVC_LOGOS = [
+  [/whats\s*app|\bwa\b/, "whatsapp"], [/tokopedia|\btokped\b/, "tokopedia"], [/lazada/, "lazada.png"], [/\bovo\b/, "ovo"], [/\bdana\b/, "dana"], [/go\s*pay/, "gopay"], [/telegram|\btg\b/, "telegram"], [/messenger/, "messenger"], [/threads/, "threads"],
+  [/instagram|\big\b/, "instagram"], [/facebook|\bfb\b|\bmeta\b/, "facebook"], [/google/, "google"], [/youtube/, "youtube"], [/gmail/, "gmail"],
+  [/tik\s*tok|douyin/, "tiktok"], [/shopee/, "shopee"], [/gojek|go\s*jek/, "gojek"],
+  [/\bgrab/, "grab"], [/\bline\b/, "line"], [/we\s*chat|weixin/, "wechat"], [/twitter|^x$|\bx\.com\b|\bx \(twitter\)/, "x"],
+  [/discord/, "discord"], [/microsoft|outlook|hotmail|\bmsn\b|\bbing\b|skype/, "microsoft"], [/apple|icloud|\bitunes\b/, "apple"],
+  [/netflix/, "netflix"], [/spotify/, "spotify"], [/\buber/, "uber"], [/tinder/, "tinder"], [/snap\s*chat/, "snapchat"],
+  [/signal/, "signal"], [/viber/, "viber"], [/kakao/, "kakaotalk"], [/steam/, "steam"], [/pay\s*pal/, "paypal"],
+  [/linked\s*in/, "linkedin"], [/bukalapak/, "bukalapak"], [/blibli/, "blibli"], [/aliexpress/, "aliexpress"],
+  [/alipay/, "alipay"], [/alibaba/, "alibabadotcom"], [/zalo/, "zalo"], [/airbnb/, "airbnb"], [/binance/, "binance"],
+  [/\bokx\b|okex/, "okx"], [/coinbase/, "coinbase"], [/\bebay/, "ebay"], [/shopify/, "shopify"], [/\bvk\b|vkontakte/, "vk"],
+  [/naver/, "naver"], [/\blyft/, "lyft"], [/foodpanda/, "foodpanda"], [/twitch/, "twitch"], [/pinterest/, "pinterest"],
+  [/reddit/, "reddit"], [/tumblr/, "tumblr"], [/badoo/, "badoo"], [/\bzoom\b/, "zoom"], [/kucoin/, "kucoin"],
+  [/soundcloud/, "soundcloud"], [/website|web traffic|\btraffic\b/, "website"], [/huawei/, "huawei"], [/xiaomi|\bmi\b account/, "xiaomi"], [/samsung/, "samsung"], [/\boppo\b/, "oppo"], [/\bvivo\b/, "vivo"],
+];
+/* Layanan tanpa file logo: tile monogram berwarna brand. */
+const SVC_MONO = [
+  [/amazon/, "a", "#232F3E"], [/yahoo/, "Y!", "#6001D2"], [/openai|chat\s*gpt/, "AI", "#10A37F"],
+  [/truecaller/, "TC", "#0087FF"], [/traveloka/, "T", "#1BA0E2"], [/bigo/, "B", "#00C2FF"], [/michat/, "M", "#F8562C"],
+  [/bybit/, "B", "#F7A600"], [/yandex/, "Я", "#FC3F1D"], [/\bqq\b|tencent/, "QQ", "#12B7F5"], [/bumble/, "b", "#FFC629"],
+];
+const svcNorm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_-]+/g, " ").trim();
+export function svcLogo(svc, cls = "") {
+  const n = svcNorm(svc?.name || svc);
+  const hit = SVC_LOGOS.find(([re]) => re.test(n));
+  if (hit) return `<span class="nk-logo ${cls}"><img src="/assets/services/${hit[1].includes(".") ? hit[1] : hit[1] + ".svg"}" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
+  const mono = SVC_MONO.find(([re]) => re.test(n));
+  if (mono) return `<span class="nk-logo nk-mono ${cls}" style="background:${mono[2]}">${esc(mono[1])}</span>`;
+  const url = svc && typeof svc === "object" ? svc.icon : null;
+  if (url && /^https:\/\//.test(String(url))) return `<span class="nk-logo ${cls}"><img src="${esc(url)}" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
+  const ini = n.replace(/[^a-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  return `<span class="nk-logo nk-mono ${cls}">${esc(ini)}</span>`;
+}
+
 export const GAME_LOGOS = [
   { slug: "mobile-legends", name: "Mobile Legends", tag: "Diamond", logo_url: "/assets/logos/mobile-legends.webp" },
   { slug: "free-fire", name: "Free Fire", tag: "Diamond", logo_url: "/assets/logos/free-fire.webp" },
@@ -202,10 +237,10 @@ export function qrisPaymentModal(order, qris) {
   return m;
 }
 
-export function confirmDialog(title, message, okLabel = "Lanjutkan", danger = false) {
+export function confirmDialog(title, message, okLabel = "Lanjutkan", danger = false, leadHtml = "") {
   return new Promise((resolve) => {
     let done = false;
-    const m = modal({ title, body: `<p class="muted">${esc(message)}</p>`,
+    const m = modal({ title, body: `${leadHtml}<p class="muted">${esc(message)}</p>`,
       foot: `<button class="btn" data-close>Batal</button><button class="btn ${danger ? "btn-danger" : "btn-primary"}" data-ok>${esc(okLabel)}</button>` });
     m.root.querySelector("[data-ok]").addEventListener("click", () => { done = true; resolve(true); m.close(); });
     m.el.addEventListener("transitionend", () => { if (!m.el.classList.contains("open") && !done) resolve(false); }, { once: false });
@@ -685,7 +720,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
   "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1, "rating.html": 1 };
-const MOD = { products: "./products.js?v=20261215c", product: "./products.js?v=20261215c", smm: "./smm.js?v=20261214p", nokos: "./nokos.js?v=20261215a", rating: "./ratings.js?v=20261214a" };
+const MOD = { products: "./products.js?v=20261215d", product: "./products.js?v=20261215d", smm: "./smm.js?v=20261215a", nokos: "./nokos.js?v=20261215b", rating: "./ratings.js?v=20261214a" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -798,9 +833,9 @@ function setupSpa() {
 
 /* ------------------------------------------------------------------ boot */
 const PAGES = {
-  landing: () => import("./products.js?v=20261215c").then((m) => m.initLanding()),
-  products: () => import("./products.js?v=20261215c").then((m) => m.initProducts()),
-  product: () => import("./products.js?v=20261215c").then((m) => m.initProductDetail()),
+  landing: () => import("./products.js?v=20261215d").then((m) => m.initLanding()),
+  products: () => import("./products.js?v=20261215d").then((m) => m.initProducts()),
+  product: () => import("./products.js?v=20261215d").then((m) => m.initProductDetail()),
   login: () => import("./pages.js").then((m) => m.initLogin()),
   dashboard: () => import("./pages.js").then((m) => m.initDashboard()),
   transactions: () => import("./pages.js").then((m) => m.initTransactions()),
@@ -813,8 +848,8 @@ const PAGES = {
   chat: () => import("./chat.js").then((m) => m.initChat()),
   docs: () => import("./pages.js").then((m) => m.initDocs()),
   maintenance: () => import("./pages.js").then((m) => m.initMaintenance()),
-  smm: () => import("./smm.js?v=20261214p").then((m) => m.initSmm()),
-  nokos: () => import("./nokos.js?v=20261215a").then((m) => m.initNokos()),
+  smm: () => import("./smm.js?v=20261215a").then((m) => m.initSmm()),
+  nokos: () => import("./nokos.js?v=20261215b").then((m) => m.initNokos()),
   admin: () => import("./admin.js").then((m) => m.initAdmin()),
 };
 

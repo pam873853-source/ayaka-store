@@ -254,14 +254,57 @@ def ser_service(s: ProviderService, markup: float) -> dict:
             "orderable": typ.lower() in SUPPORTED_TYPES}
 
 
+# Platform sosial media untuk grid kategori di halaman SMM. Urutan penting: platform di atas
+# didahulukan (mis. "Instagram Threads" masuk Threads, bukan Instagram). "lainnya" = tidak cocok semuanya.
+SMM_PLATFORMS: dict[str, list[str]] = {
+    "threads": ["threads"],
+    "instagram": ["instagram"],
+    "tiktok": ["tiktok", "tik tok"],
+    "youtube": ["youtube"],
+    "facebook": ["facebook"],
+    "telegram": ["telegram"],
+    "twitter": ["twitter", "x.com"],
+    "whatsapp": ["whatsapp"],
+    "shopee": ["shopee"],
+    "spotify": ["spotify"],
+    "discord": ["discord"],
+    "twitch": ["twitch"],
+    "linkedin": ["linkedin"],
+    "pinterest": ["pinterest"],
+    "snapchat": ["snapchat"],
+    "soundcloud": ["soundcloud"],
+    "google": ["google"],
+    "website": ["website", "traffic", "web "],
+}
+
+
+def _platform_cond(platform: str):
+    """Kondisi SQL kategori untuk satu platform (memperhitungkan prioritas platform sebelumnya)."""
+    from sqlalchemy import and_, not_
+    keys = list(SMM_PLATFORMS)
+    col = ProviderService.category
+    match = lambda kws: or_(*[col.ilike(f"%{k}%") for k in kws])  # noqa: E731
+    if platform == "lainnya":
+        return not_(or_(*[match(SMM_PLATFORMS[k]) for k in keys]))
+    if platform not in SMM_PLATFORMS:
+        return None
+    before = keys[:keys.index(platform)]
+    cond = match(SMM_PLATFORMS[platform])
+    return and_(cond, not_(or_(*[match(SMM_PLATFORMS[k]) for k in before]))) if before else cond
+
+
 def list_services(db: Session, q: str | None, category: str | None, page: int, per_page: int,
-                  sort: str) -> tuple[list[dict], int]:
+                  sort: str, platform: str | None = None) -> tuple[list[dict], int]:
     pid = _provider_id(db)
     if not pid:
         return [], 0
     cond = [ProviderService.provider_id == pid, ProviderService.is_active.is_(True)]
     if category:
         cond.append(ProviderService.category == category)
+    if platform:
+        pc = _platform_cond(platform)
+        if pc is not None:
+            cond.append(pc)
     if q:
         terms = [t for t in q.split() if t][:6]
         for t in terms:

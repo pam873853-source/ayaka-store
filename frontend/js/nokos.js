@@ -1,7 +1,7 @@
 // Halaman Nokos: nomor virtual untuk OTP (REXYZ via backend). Pilih server → negara → layanan → produk → beli.
 import { get, post } from "./api.js";
 import { currentSession } from "./auth.js";
-import { $, $$, badge, confirmDialog, copyText, dt, emptyState, esc, icon, num, refreshBalance, rupiah, setLoading, toast, toastError } from "./app.js";
+import { $, $$, badge, confirmDialog, svcLogo, copyText, dt, emptyState, esc, icon, num, refreshBalance, rupiah, setLoading, toast, toastError } from "./app.js";
 
 const POLL_MS = 4000;
 let st = { server: 1, country: null, service: null };
@@ -93,42 +93,6 @@ const loadCountries = () => load(`/api/nokos/countries?server=${st.server}`, "co
 const loadServices = () => load(`/api/nokos/services?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}`, "services");
 const loadProducts = () => load(`/api/nokos/products?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}&service_id=${encodeURIComponent(st.service.id)}`, "products");
 
-/* Logo asli layanan OTP (file lokal /assets/services). Urutan penting: yang lebih spesifik dulu. */
-const SVC_LOGOS = [
-  [/whats\s*app|\bwa\b/, "whatsapp"], [/telegram|\btg\b/, "telegram"], [/messenger/, "messenger"], [/threads/, "threads"],
-  [/instagram|\big\b/, "instagram"], [/facebook|\bfb\b|\bmeta\b/, "facebook"], [/google/, "google"], [/youtube/, "youtube"], [/gmail/, "gmail"],
-  [/tik\s*tok|douyin/, "tiktok"], [/shopee/, "shopee"], [/gojek|go\s*jek/, "gojek"],
-  [/\bgrab/, "grab"], [/\bline\b/, "line"], [/we\s*chat|weixin/, "wechat"], [/twitter|^x$|\bx\.com\b|\bx \(twitter\)/, "x"],
-  [/discord/, "discord"], [/microsoft|outlook|hotmail|\bmsn\b|\bbing\b|skype/, "microsoft"], [/apple|icloud|\bitunes\b/, "apple"],
-  [/netflix/, "netflix"], [/spotify/, "spotify"], [/\buber/, "uber"], [/tinder/, "tinder"], [/snap\s*chat/, "snapchat"],
-  [/signal/, "signal"], [/viber/, "viber"], [/kakao/, "kakaotalk"], [/steam/, "steam"], [/pay\s*pal/, "paypal"],
-  [/linked\s*in/, "linkedin"], [/bukalapak/, "bukalapak"], [/blibli/, "blibli"], [/aliexpress/, "aliexpress"],
-  [/alipay/, "alipay"], [/alibaba/, "alibabadotcom"], [/zalo/, "zalo"], [/airbnb/, "airbnb"], [/binance/, "binance"],
-  [/\bokx\b|okex/, "okx"], [/coinbase/, "coinbase"], [/\bebay/, "ebay"], [/shopify/, "shopify"], [/\bvk\b|vkontakte/, "vk"],
-  [/naver/, "naver"], [/\blyft/, "lyft"], [/foodpanda/, "foodpanda"], [/twitch/, "twitch"], [/pinterest/, "pinterest"],
-  [/reddit/, "reddit"], [/tumblr/, "tumblr"], [/badoo/, "badoo"], [/\bzoom\b/, "zoom"], [/kucoin/, "kucoin"],
-  [/huawei/, "huawei"], [/xiaomi|\bmi\b account/, "xiaomi"], [/samsung/, "samsung"], [/\boppo\b/, "oppo"], [/\bvivo\b/, "vivo"],
-];
-/* Layanan tanpa file logo: tile monogram berwarna brand. */
-const SVC_MONO = [
-  [/tokopedia/, "T", "#42B549"], [/lazada/, "L", "#0F146D"], [/\bovo\b/, "OVO", "#4C3494"], [/\bdana\b/, "D", "#118EEA"],
-  [/gopay/, "GP", "#00AED6"], [/amazon/, "a", "#232F3E"], [/yahoo/, "Y!", "#6001D2"], [/openai|chat\s*gpt/, "AI", "#10A37F"],
-  [/truecaller/, "TC", "#0087FF"], [/traveloka/, "T", "#1BA0E2"], [/bigo/, "B", "#00C2FF"], [/michat/, "M", "#F8562C"],
-  [/bybit/, "B", "#F7A600"], [/yandex/, "Я", "#FC3F1D"], [/\bqq\b|tencent/, "QQ", "#12B7F5"], [/bumble/, "b", "#FFC629"],
-];
-const svcNorm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_-]+/g, " ").trim();
-function svcLogo(svc) {
-  const n = svcNorm(svc?.name || svc);
-  const hit = SVC_LOGOS.find(([re]) => re.test(n));
-  if (hit) return `<span class="nk-logo"><img src="/assets/services/${hit[1]}.svg" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
-  const mono = SVC_MONO.find(([re]) => re.test(n));
-  if (mono) return `<span class="nk-logo nk-mono" style="background:${mono[2]}">${esc(mono[1])}</span>`;
-  const url = svc && typeof svc === "object" ? svc.icon : null;
-  if (url && /^https:\/\//.test(String(url))) return `<span class="nk-logo"><img src="${esc(url)}" alt="" loading="lazy" decoding="async" width="28" height="28"></span>`;
-  const ini = n.replace(/[^a-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-  return `<span class="nk-logo nk-mono">${esc(ini)}</span>`;
-}
-
 function renderList() {
   const words = norm($("#nk-q").value).split(" ").filter(Boolean);
   const ok = (t) => { const h = norm(t); return words.every((w) => h.includes(w)); };
@@ -140,26 +104,28 @@ function renderList() {
       : emptyState("Negara tidak ditemukan", "", "search");
   } else if (!st.service) {
     const rows = lists.services.filter((s) => ok(`${s.name} ${s.id}`));
-    list.className = "nk-list nk-grid";
-    list.innerHTML = rows.length ? rows.map((s) => `<button class="nk-item" data-pick="service" data-id="${esc(s.id)}">${svcLogo(s)}<span>${esc(s.name)}</span></button>`).join("")
+    list.className = "nk-list grid-tiles nk-svc-grid";
+    list.innerHTML = rows.length ? rows.map((s) => `<button class="card card-hover p-tile nk-svc" data-pick="service" data-id="${esc(s.id)}" aria-label="${esc(s.name)}">${svcLogo(s, "lg")}<h3>${esc(s.name)}</h3></button>`).join("")
       : emptyState("Layanan tidak ditemukan", "", "search");
   } else {
     const rows = lists.products.filter((p) => ok(`${p.name} ${p.operator || ""} ${p.operator_id || ""}`));
     list.className = "nk-list";
-    list.innerHTML = rows.length ? rows.map((p) => {
+    const head = `<div class="nk-svc-head">${svcLogo(st.service, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(st.service.name)}</strong><span class="faint">${esc(st.country.name)} · ${num(rows.length)} produk</span></div></div>`;
+    list.innerHTML = head + (rows.length ? rows.map((p) => {
       const out = p.stock !== null && p.stock !== undefined && p.stock <= 0;
-      return `<article class="smm-row"><div class="smm-main"><h4>${esc(p.name)}</h4>
-        <span class="faint">${p.operator ? `Operator ${esc(p.operator)} · ` : ""}${p.stock !== null && p.stock !== undefined ? `Stok ${num(p.stock)}` : "Stok tersedia"}</span></div>
+      return `<article class="smm-row"><div class="row" style="gap:.6rem;min-width:0;flex:1">${svcLogo(st.service)}<div class="smm-main"><h4>${esc(p.name)}</h4>
+        <span class="faint">${p.operator ? `Operator ${esc(p.operator)} · ` : ""}${p.stock !== null && p.stock !== undefined ? `Stok ${num(p.stock)}` : "Stok tersedia"}</span></div></div>
         <div class="smm-side"><strong>${rupiah(p.price)}</strong>
         <button class="btn btn-primary btn-sm" data-pick="product" data-id="${esc(p.id)}" ${out ? "disabled" : ""}>${out ? "Habis" : "Beli"}</button></div></article>`;
-    }).join("") : emptyState("Produk tidak tersedia", "Coba layanan, negara, atau server lain.", "box");
+    }).join("") : emptyState("Produk tidak tersedia", "Coba layanan, negara, atau server lain.", "box"));
   }
 }
 
 async function buy(p, btn) {
   if (!currentSession()) { location.href = "login.html?next=nokos.html"; return; }
   if (!p) return;
-  const okk = await confirmDialog("Beli nomor?", `${st.service.name} · ${st.country.name} — ${rupiah(p.price)}. Saldo dikembalikan otomatis bila OTP tidak masuk.`, "Beli sekarang");
+  const okk = await confirmDialog("Beli nomor?", `${st.service.name} · ${st.country.name} — ${rupiah(p.price)}. Saldo dikembalikan otomatis bila OTP tidak masuk.`, "Beli sekarang", false,
+    `<div class="order-brand">${svcLogo(st.service, "xl")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(st.service.name)}</strong><span class="faint">${esc(st.country.name)} · ${esc(p.name)}</span><strong class="order-brand-price">${rupiah(p.price)}</strong></div></div>`);
   if (!okk) return;
   setLoading(btn, true);
   try {

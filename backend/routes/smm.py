@@ -47,12 +47,14 @@ def smm_categories(db: Session = Depends(get_db)):
 def smm_services(q: str | None = Query(None, max_length=100), category: str | None = Query(None, max_length=300),
                  page: int = Query(1, ge=1, le=10000), per_page: int = Query(30, ge=1, le=100),
                  sort: str = Query("default", pattern="^(default|price_asc|price_desc|id)$"),
+                 platform: str | None = Query(None, max_length=30, pattern="^[a-z]+$"),
                  db: Session = Depends(get_db)):
     if not smm.configured():
         # Tanpa INDOSMM_API_KEY di environment: tidak ada layanan yang ditampilkan
         return ok([], configured=False, total=0, page=page, per_page=per_page, pages=0)
     smm.maybe_sync(db)
-    items, total = smm.list_services(db, (q or "").strip() or None, category or None, page, per_page, sort)
+    items, total = smm.list_services(db, (q or "").strip() or None, category or None, page, per_page, sort,
+                                     platform or None)
     st = smm.sync_state(db)
     return ok(items, configured=True, total=total, page=page, per_page=per_page,
               pages=(total + per_page - 1) // per_page, last_sync_at=st.get("last_sync_at"))
