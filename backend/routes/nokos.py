@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -64,6 +64,16 @@ def countries(server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db))
 def services(country_id: str, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
     cfg = _ready(db)
     return ok(_provider(nokos.services, _server(cfg, server), _id(country_id, "Negara")))
+
+
+@router.get("/catalog-all")
+def catalog_all(response: Response, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
+    """Semua layanan dari semua negara + negara yang menyediakannya (dicache di CDN & DB)."""
+    cfg = _ready(db)
+    data = nokos.service_index_public(_provider(nokos.service_index, db, _server(cfg, server)))
+    response.headers["Cache-Control"] = ("public, max-age=60, s-maxage=900, stale-while-revalidate=86400"
+                                         if data["complete"] else "no-store")
+    return ok(data)
 
 
 @router.get("/products")

@@ -987,3 +987,4 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .nk-logo.nk-mono svg { width: 55%; height: 55%; opacity: .75; }
 .smm-row .smm-row-main > .nk-logo { margin-top: .1rem; }
 .table td .nk-logo { width: 28px; height: 28px; border-radius: 8px; }
+.nk-svc .nk-n{font-size:.72rem;line-height:1.1;margin-top:-.15rem}

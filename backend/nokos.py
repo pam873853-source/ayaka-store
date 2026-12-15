@@ -231,6 +231,139 @@ def products(server: int, country_id: str, service_id: str, markup: float, fresh
     return {"operators": ops, "products": items}
 
 
+# ------------------------------------------------------------------ indeks layanan gabungan
+# Semua layanan dari semua negara digabung (dicocokkan per nama) agar grid Nokos tampil lengkap
+# tanpa memilih negara dulu. Indeks disimpan di DB (system_settings) supaya tetap ada setelah
+# cold start, dibangun bertahap dengan batas waktu, dan diperbarui otomatis bila kedaluwarsa.
+INDEX_TTL = 6 * 3600.0
+INDEX_BUDGET = 12.0
+INDEX_WORKERS = 8
+_INDEX_MEM: dict[int, dict] = {}
+
+
+def svc_key(name: str) -> str:
+    import unicodedata
+    n = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", n).strip() or "-"
+
+
+def _index_from_db(db: Session, server: int) -> dict | None:
+    from services import get_setting
+    v = get_setting(db, f"nokos_index_{server}")
+    return v if v.get("services") is not None else None
+
+
+def _save_index(db: Session, server: int, idx: dict) -> None:
+    _save_key(db, f"nokos_index_{server}", idx)
+
+
+def _build_index(server: int, prev: dict | None) -> dict:
+    """Bangun/lanjutkan indeks. Negara yang belum sempat diambil dicatat di 'pending'."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+
+    start = time.monotonic()
+    clist = countries(server)
+    cmap = {c["id"]: c for c in clist}
+    resume = prev is not None and prev.get("pending") and prev.get("building")
+    svcs: dict[str, dict] = {} if not resume else {k: dict(v) for k, v in prev["services"].items()}
+    links: dict[str, list] = {} if not resume else {k: list(v) for k, v in prev["map"].items()}
+    todo = [c for c in (prev["pending"] if resume else list(cmap)) if c in cmap]
+    if resume:  # buang data negara yang akan diambil ulang
+        for k in links:
+            links[k] = [x for x in links[k] if x[0] not in set(todo)]
+    pending = list(todo)
+    fails: dict[str, int] = dict(prev.get("fails") or {}) if resume else {}
+
+    def fetch(cid: str):
+        return cid, services(server, cid)
+
+    ex = ThreadPoolExecutor(max_workers=INDEX_WORKERS)
+    try:
+        futs = {}
+        it = iter(todo)
+        for cid in it:
+            futs[ex.submit(fetch, cid)] = cid
+            if len(futs) >= INDEX_WORKERS:
+                break
+        while futs:
+            left = INDEX_BUDGET - (time.monotonic() - start)
+            if left <= 0:
+                break
+            done, _ = wait(futs, timeout=left, return_when="FIRST_COMPLETED")
+            for f in done:
+                cid = futs.pop(f)
+                try:
+                    _, rows = f.result()
+                except Exception:  # noqa: BLE001 - satu negara gagal tidak menggagalkan indeks
+                    rows = None
+                    fails[cid] = fails.get(cid, 0) + 1
+                    if fails[cid] >= 3:  # negara bermasalah terus: lewati
+                        pending.remove(cid)
+                if rows is not None:
+                    pending.remove(cid)
+                    for r in rows:
+                        k = svc_key(r["name"])
+                        if k not in svcs:
+                            svcs[k] = {"key": k, "name": str(r["name"]).strip(), "icon": r.get("icon")}
+                        links.setdefault(k, []).append([cid, r["id"]])
+                nxt = next(it, None)
+                if nxt is not None and INDEX_BUDGET - (time.monotonic() - start) > 2:
+                    futs[ex.submit(fetch, nxt)] = nxt
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+    links = {k: v for k, v in links.items() if v}
+    svcs = {k: v for k, v in svcs.items() if k in links}
+    return {"built_at": time.time(), "server": server, "countries": clist, "services": svcs, "map": links,
+            "pending": pending, "fails": fails, "building": bool(pending)}
+
+
+def service_index(db: Session, server: int) -> dict:
+    """Indeks lengkap disajikan apa adanya; pembaruan berjalan bertahap di kunci *_wip
+    sehingga pengguna tidak pernah melihat daftar yang menyusut saat pembaruan."""
+    from services import get_setting
+    idx = _INDEX_MEM.get(server) or _index_from_db(db, server)
+    complete = bool(idx) and not idx.get("building")
+    if complete and time.time() - float(idx.get("built_at") or 0) < INDEX_TTL:
+        _INDEX_MEM[server] = idx
+        return idx
+    wip = idx if not complete else (get_setting(db, f"nokos_index_{server}_wip") or None)
+    if wip and wip.get("services") is None:
+        wip = None
+    try:
+        new = _build_index(server, wip)
+    except RexyzError:
+        if not idx:
+            raise
+        return idx  # provider bermasalah: pakai indeks lama
+    if not new["building"] or not complete:
+        idx = new
+        _save_index(db, server, idx)
+        if complete or not new["building"]:
+            _save_key(db, f"nokos_index_{server}_wip", {})
+    else:
+        _save_key(db, f"nokos_index_{server}_wip", new)
+    _INDEX_MEM[server] = idx
+    return idx
+
+
+def _save_key(db: Session, key: str, value: dict) -> None:
+    from services import put_setting
+    try:
+        put_setting(db, key, value, None)
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.warning("Gagal menyimpan %s", key, exc_info=True)
+
+
+def service_index_public(idx: dict) -> dict:
+    order = sorted(idx["services"].values(), key=lambda s: (-len(idx["map"].get(s["key"], [])), s["name"].lower()))
+    return {"countries": idx["countries"],
+            "services": [{**s, "n": len(idx["map"][s["key"]])} for s in order],
+            "map": idx["map"], "complete": not idx.get("building"), "built_at": idx.get("built_at")}
+
+
 # ------------------------------------------------------------------ provider & produk jangkar
 def ensure_provider(db: Session) -> Provider:
     p = db.scalar(select(Provider).where(Provider.name == PROVIDER_NAME))
