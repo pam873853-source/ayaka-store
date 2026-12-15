@@ -19,6 +19,17 @@ export function productCard(p) {
   </a>`;
 }
 
+/* Kartu ubin ringkas untuk landing (App Premium & Game Top Up): logo besar, nama, harga/status. */
+export function productTile(p) {
+  const soon = p.status !== "AVAILABLE";
+  const sub = p.price_from !== null && p.price_from !== undefined ? `<span class="pt-price">Mulai ${rupiah(p.price_from)}</span>`
+    : `<span class="pt-sub">${soon ? "Segera hadir" : "Harga belum diatur"}</span>`;
+  const st = p.status === "AVAILABLE" ? "" : `<span class="pt-flag ${esc(String(p.status).toLowerCase())}">${p.status === "COMING_SOON" ? "Soon" : esc(String(p.status).replace(/_/g, " ").toLowerCase())}</span>`;
+  return `<a class="card card-hover p-tile ${soon ? "is-soon" : ""}" href="product.html?slug=${encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
+    ${st}${logo(p, "lg")}<h3>${esc(p.name)}</h3>${sub}
+  </a>`;
+}
+
 /* =================================================================== LANDING */
 export async function initLanding() {
   const s = currentSession();
@@ -34,7 +45,8 @@ export async function initLanding() {
   $$("#mobile-menu a").forEach((a) => a.addEventListener("click", () => $("#mobile-menu").classList.add("hidden")));
 
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
-  Object.values(targets).forEach((t) => t && (t.innerHTML = skeletonCards(4)));
+  const TILE_CATS = ["app-premium", "game-topup"];
+  Object.entries(targets).forEach(([k, t]) => t && (t.innerHTML = TILE_CATS.includes(k) ? '<div class="skeleton sk-tile"></div>'.repeat(6) : skeletonCards(4)));
   fillMarquee($("#marquee-b"), SOCIAL_LOGOS); fillMarquee($("#marquee-a"), []);   // logo sosmed selalu tampil, tidak bergantung pada API
   const CAT_KEY = "ayaka_catalog_v1";
   const paint = (data) => {
@@ -43,7 +55,7 @@ export async function initLanding() {
     fillMarquee($("#marquee-a"), all.filter((p) => ["app-premium", "game-topup"].includes(p.category.slug)));
     for (const c of data) {
       const el = targets[c.slug]; if (!el) continue;
-      el.innerHTML = c.products.length ? c.products.map(productCard).join("") : emptyState("Belum ada produk");
+      el.innerHTML = c.products.length ? c.products.map(TILE_CATS.includes(c.slug) ? productTile : productCard).join("") : emptyState("Belum ada produk");
       el.classList.add("reveal-stagger");
       const cnt = $(`[data-count="${c.slug}"]`); if (cnt) cnt.textContent = `${c.products.filter((p) => p.status === "AVAILABLE").length} tersedia · ${c.products.length} layanan`;
     }

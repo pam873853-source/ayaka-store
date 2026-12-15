@@ -684,7 +684,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
   "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1, "rating.html": 1 };
-const MOD = { products: "./products.js?v=20261215a", product: "./products.js?v=20261215a", smm: "./smm.js?v=20261214p", nokos: "./nokos.js", rating: "./ratings.js?v=20261214a" };
+const MOD = { products: "./products.js?v=20261215b", product: "./products.js?v=20261215b", smm: "./smm.js?v=20261214p", nokos: "./nokos.js", rating: "./ratings.js?v=20261214a" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -797,9 +797,9 @@ function setupSpa() {
 
 /* ------------------------------------------------------------------ boot */
 const PAGES = {
-  landing: () => import("./products.js?v=20261215a").then((m) => m.initLanding()),
-  products: () => import("./products.js?v=20261215a").then((m) => m.initProducts()),
-  product: () => import("./products.js?v=20261215a").then((m) => m.initProductDetail()),
+  landing: () => import("./products.js?v=20261215b").then((m) => m.initLanding()),
+  products: () => import("./products.js?v=20261215b").then((m) => m.initProducts()),
+  product: () => import("./products.js?v=20261215b").then((m) => m.initProductDetail()),
   login: () => import("./pages.js").then((m) => m.initLogin()),
   dashboard: () => import("./pages.js").then((m) => m.initDashboard()),
   transactions: () => import("./pages.js").then((m) => m.initTransactions()),

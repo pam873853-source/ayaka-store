@@ -931,3 +931,21 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .voucher-promo .vp-time b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .voucher-promo.urgent .vp-time b { color: var(--bad); }
 @media (max-width: 520px) { .voucher-promo .vp-time { justify-items: start; margin-left: 0; flex-basis: 100%; flex-direction: row; } }
+
+/* Landing: grid kolom ubin untuk App Premium & Game Top Up (3 kolom di HP, bertambah di layar lebar) */
+.grid-tiles { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 600px) { .grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; } }
+@media (min-width: 900px) { .grid-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .grid-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.grid-tiles > .empty { grid-column: 1 / -1; }
+.p-tile { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .45rem; padding: 1rem .6rem .85rem; min-width: 0; }
+.p-tile .logo-tile.lg { width: 64px; height: 64px; border-radius: 16px; }
+.p-tile h3 { font-size: .86rem; font-weight: 600; line-height: 1.25; width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; overflow-wrap: anywhere; }
+.p-tile .pt-price { font-size: .76rem; font-weight: 650; color: var(--text); }
+.p-tile .pt-sub { font-size: .72rem; color: var(--faint); }
+.p-tile .pt-flag { position: absolute; top: .45rem; right: .45rem; font-size: .6rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: .12rem .4rem; border-radius: var(--r-full); border: 1px dashed var(--border); color: var(--muted); background: var(--card-2); }
+.p-tile .pt-flag.out_of_stock { color: var(--bad); border-style: solid; }
+.p-tile.is-soon { opacity: .78; } .p-tile.is-soon:hover { opacity: 1; }
+.sk-tile { height: 150px; border-radius: var(--r); }
+@media (max-width: 380px) { .grid-tiles { gap: .5rem; } .p-tile { padding: .85rem .4rem .7rem; } .p-tile .logo-tile.lg { width: 52px; height: 52px; border-radius: 13px; } .p-tile h3 { font-size: .78rem; } }
+@media (max-width: 599px) { .p-tile .pt-flag { top: .35rem; right: .35rem; font-size: .55rem; padding: .08rem .35rem; } .p-tile .logo-tile.lg { width: 56px; height: 56px; border-radius: 14px; } }
