@@ -162,7 +162,7 @@ def _cached_catalog(server: int, country_id: str | None = None, service_id: str 
     try:
         data = RexyzClient().catalog(server=server, country_id=country_id, service_id=service_id)
     except RexyzError as exc:
-        if hit and (not fresh or exc.status == 429) and time.monotonic() - hit[0] < 6 * 3600:
+        if hit and not fresh and time.monotonic() - hit[0] < 6 * 3600:
             return hit[1]  # provider sibuk/bermasalah: pakai katalog terakhir
         raise
     if len(_CACHE) > 1500:
