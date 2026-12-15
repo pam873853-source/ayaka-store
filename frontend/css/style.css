@@ -960,3 +960,8 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
   .grid-cat .cat-card .muted { font-size: .78rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .grid-cat .cat-card .hint { font-size: .7rem; }
 }
+.grid-tiles > .tiles-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; font-size: 1rem; font-weight: 650; margin: .75rem 0 -.1rem; }
+.grid-tiles > .tiles-head:first-child { margin-top: 0; }
+.grid-tiles > .hint { grid-column: 1 / -1; }
+.app-shell .grid-tiles, .content .grid-tiles { grid-template-columns: repeat(auto-fill, minmax(min(30%, 120px), 1fr)); }
+@media (max-width: 599px) { .content .grid-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

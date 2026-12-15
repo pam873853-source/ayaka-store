@@ -8,6 +8,8 @@ import * as appNs from "./app.js";   // fitur opsional dipanggil aman (?.) bila 
 
 const CAT_ICON = { "app-premium": "app", "game-topup": "game", "smm-panel": "smm", nokos: "phone" };
 
+const productHref = (p) => p.slug === "smm-indosmm" ? "smm.html" : p.slug === "nokos-rexyz" ? "nokos.html" : "product.html?slug=" + encodeURIComponent(p.slug);
+
 export function productCard(p) {
   const soon = p.status !== "AVAILABLE";
   const price = p.price_from !== null && p.price_from !== undefined ? `<span class="p-price">${p.category.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>` : `<span class="faint">${soon ? "Segera hadir" : p.slug === "nokos-rexyz" ? "Harga real-time" : "Harga belum diatur"}</span>`;
@@ -22,11 +24,11 @@ export function productCard(p) {
 /* Kartu ubin ringkas untuk landing (App Premium & Game Top Up): logo besar, nama, harga/status. */
 export function productTile(p) {
   const soon = p.status !== "AVAILABLE";
-  const sub = p.price_from !== null && p.price_from !== undefined ? `<span class="pt-price">Mulai ${rupiah(p.price_from)}</span>`
-    : `<span class="pt-sub">${soon ? "Segera hadir" : "Harga belum diatur"}</span>`;
+  const sub = p.price_from !== null && p.price_from !== undefined ? `<span class="pt-price">${p.category?.slug === "smm-panel" ? "" : "Mulai "}${rupiah(p.price_from)}</span>`
+    : `<span class="pt-sub">${soon ? "Segera hadir" : p.slug === "nokos-rexyz" ? "Harga real-time" : "Harga belum diatur"}</span>`;
   const st = p.status === "AVAILABLE" ? "" : `<span class="pt-flag ${esc(String(p.status).toLowerCase())}">${p.status === "COMING_SOON" ? "Soon" : esc(String(p.status).replace(/_/g, " ").toLowerCase())}</span>`;
-  return `<a class="card card-hover p-tile ${soon ? "is-soon" : ""}" href="product.html?slug=${encodeURIComponent(p.slug)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
-    ${st}${logo(p, "lg")}<h3>${esc(p.name)}</h3>${sub}
+  return `<a class="card card-hover p-tile ${soon ? "is-soon" : ""}" href="${productHref(p)}" aria-label="${esc(p.name)} — ${esc(p.status)}">
+    ${st}${logo(p, "lg")}<h3>${esc(String(p.name || "").replace(/\s*\([^)]*\)\s*$/, "") || p.name)}</h3>${sub}
   </a>`;
 }
 
@@ -45,7 +47,7 @@ export async function initLanding() {
   $$("#mobile-menu a").forEach((a) => a.addEventListener("click", () => $("#mobile-menu").classList.add("hidden")));
 
   const targets = { "app-premium": $("#grid-app"), "game-topup": $("#grid-game"), "smm-panel": $("#grid-smm") };
-  const TILE_CATS = ["app-premium", "game-topup"];
+  const TILE_CATS = ["app-premium", "game-topup", "smm-panel", "nokos"];
   Object.entries(targets).forEach(([k, t]) => t && (t.innerHTML = TILE_CATS.includes(k) ? '<div class="skeleton sk-tile"></div>'.repeat(6) : skeletonCards(4)));
   fillMarquee($("#marquee-b"), SOCIAL_LOGOS); fillMarquee($("#marquee-a"), []);   // logo sosmed selalu tampil, tidak bergantung pada API
   const CAT_KEY = "ayaka_catalog_v1";
@@ -114,7 +116,15 @@ export async function initProducts() {
       const other = pick(catalog, words, status);
       if (other.length) { filtered = other; note = `<p class="hint" style="grid-column:1/-1">Tidak ada di kategori ini — menampilkan ${other.length} hasil dari semua kategori.</p>`; }
     }
-    grid.innerHTML = filtered.length ? note + filtered.map(productCard).join("") : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
+    const CAT_NAME = { "app-premium": "App Premium", "game-topup": "Game Top Up", "smm-panel": "SMM Panel", nokos: "Nokos" };
+    let body = filtered.map(productTile).join("");
+    if (cat === "all" && !note && filtered.length) {
+      const order = Object.keys(CAT_NAME), groups = {};
+      filtered.forEach((p) => (groups[p.category?.slug] ||= []).push(p));
+      body = Object.keys(groups).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+        .map((k) => `<h3 class="tiles-head"><span>${esc(CAT_NAME[k] || groups[k][0].category?.name || k)}</span><span class="hint">${groups[k].length} layanan</span></h3>${groups[k].map(productTile).join("")}`).join("");
+    }
+    grid.innerHTML = filtered.length ? note + body : emptyState("Produk tidak ditemukan", "Coba kata kunci atau filter lain.", "search");
   };
   tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"], ["nokos", "Nokos"]]
     .map(([k, l]) => `<button class="tab" role="tab" data-cat="${k}" aria-selected="${k === cat}">${l}</button>`).join("");
@@ -126,7 +136,7 @@ export async function initProducts() {
   });
   search.addEventListener("input", render);
   $("#status-filter").addEventListener("change", render);
-  grid.innerHTML = skeletonCards(8);
+  grid.innerHTML = '<div class="skeleton sk-tile"></div>'.repeat(9);
   const load = async () => { try { catalog = (await get("/api/catalog")).data; render(); } catch (e) { grid.innerHTML = emptyState("Gagal memuat katalog", e.message, "alert"); } };
   await load();
   setInterval(() => { if (!document.hidden) load(); }, POLL_PRODUCT_MS * 3);
