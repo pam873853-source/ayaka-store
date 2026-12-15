@@ -40,11 +40,20 @@ def _id(v: str, field: str) -> str:
     return v
 
 
-def _provider(fn, *a, **kw):
+def _provider(fn, *a, retry: bool = False, **kw):
+    import time
     try:
         return fn(*a, **kw)
     except nokos.RexyzError as exc:
-        raise AppError("PROVIDER_ERROR", str(exc), 429 if exc.status == 429 else 502)
+        if exc.status == 429 and retry:
+            wait = nokos._retry_secs(exc.retry_after, 2.0)
+            if wait <= 4:  # sekali coba ulang bila jeda singkat
+                time.sleep(wait)
+                return _provider(fn, *a, retry=False, **kw)
+        if exc.status == 429:
+            raise AppError("PROVIDER_BUSY", "Server nokos sedang sibuk. Coba lagi dalam beberapa detik.", 429,
+                           headers={"Retry-After": str(int(nokos._retry_secs(exc.retry_after, 5)))})
+        raise AppError("PROVIDER_ERROR", str(exc), 502)
 
 
 @router.get("/status")
@@ -80,7 +89,7 @@ def catalog_all(response: Response, server: int = Query(1, ge=1, le=2), db: Sess
 def products(country_id: str, service_id: str, server: int = Query(1, ge=1, le=2), db: Session = Depends(get_db)):
     cfg = _ready(db)
     data = _provider(nokos.products, _server(cfg, server), _id(country_id, "Negara"), _id(service_id, "Layanan"),
-                     float(cfg["markup_percent"]))
+                     float(cfg["markup_percent"]), retry=True)
     data["products"] = [{k: v for k, v in p.items() if not k.startswith("_")} for p in data["products"]]
     return ok(data)
 

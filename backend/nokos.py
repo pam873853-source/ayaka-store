@@ -94,6 +94,20 @@ class RexyzError(Exception):
         return self.status in (400, 401, 402, 403, 404, 409, 422, 429, 502, 503)
 
 
+_COOLDOWN = {"until": 0.0}
+
+
+def in_cooldown() -> bool:
+    return time.monotonic() < _COOLDOWN["until"]
+
+
+def _retry_secs(v: Any, default: float = 20.0) -> float:
+    try:
+        return max(1.0, min(float(v), 120.0))
+    except (TypeError, ValueError):
+        return default
+
+
 class RexyzClient:
     def __init__(self, key: str | None = None, url: str | None = None):
         self.key, self.url = key or api_key(), url or api_url()
@@ -114,6 +128,8 @@ class RexyzClient:
             data = {}
         if r.status_code >= 400 or (isinstance(data, dict) and data.get("success") is False):
             msg = (data.get("message") if isinstance(data, dict) else None) or f"HTTP {r.status_code}"
+            if r.status_code == 429:
+                _COOLDOWN["until"] = time.monotonic() + _retry_secs(r.headers.get("Retry-After"))
             raise RexyzError(str(msg)[:300], r.status_code if r.status_code >= 400 else 400, r.headers.get("Retry-After"))
         return data if isinstance(data, dict) else {"data": data}
 
@@ -143,8 +159,13 @@ def _cached_catalog(server: int, country_id: str | None = None, service_id: str 
     hit = _CACHE.get(key)
     if hit and not fresh and time.monotonic() - hit[0] < CATALOG_TTL:
         return hit[1]
-    data = RexyzClient().catalog(server=server, country_id=country_id, service_id=service_id)
-    if len(_CACHE) > 400:
+    try:
+        data = RexyzClient().catalog(server=server, country_id=country_id, service_id=service_id)
+    except RexyzError as exc:
+        if hit and (not fresh or exc.status == 429) and time.monotonic() - hit[0] < 6 * 3600:
+            return hit[1]  # provider sibuk/bermasalah: pakai katalog terakhir
+        raise
+    if len(_CACHE) > 1500:
         _CACHE.clear()
     _CACHE[key] = (time.monotonic(), data)
     return data
@@ -236,8 +257,10 @@ def products(server: int, country_id: str, service_id: str, markup: float, fresh
 # tanpa memilih negara dulu. Indeks disimpan di DB (system_settings) supaya tetap ada setelah
 # cold start, dibangun bertahap dengan batas waktu, dan diperbarui otomatis bila kedaluwarsa.
 INDEX_TTL = 6 * 3600.0
-INDEX_BUDGET = 12.0
-INDEX_WORKERS = 8
+INDEX_BUDGET = 8.0
+INDEX_WORKERS = 2
+INDEX_GAP = 0.25  # jeda antar request per worker
+INDEX_MAX_REQ = 20  # maks. negara per pembangunan (1 pembangunan/menit) agar kuota REXYZ aman
 _INDEX_MEM: dict[int, dict] = {}
 
 
@@ -275,12 +298,16 @@ def _build_index(server: int, prev: dict | None) -> dict:
     fails: dict[str, int] = dict(prev.get("fails") or {}) if resume else {}
 
     def fetch(cid: str):
-        return cid, services(server, cid)
+        if in_cooldown():
+            raise RexyzError("cooldown", 429)
+        rows = services(server, cid)
+        time.sleep(INDEX_GAP)
+        return cid, rows
 
     ex = ThreadPoolExecutor(max_workers=INDEX_WORKERS)
     try:
         futs = {}
-        it = iter(todo)
+        it = iter(todo[:INDEX_MAX_REQ])
         for cid in it:
             futs[ex.submit(fetch, cid)] = cid
             if len(futs) >= INDEX_WORKERS:
@@ -294,11 +321,15 @@ def _build_index(server: int, prev: dict | None) -> dict:
                 cid = futs.pop(f)
                 try:
                     _, rows = f.result()
+                except RexyzError as exc:
+                    rows = None
+                    if exc.status != 429:
+                        fails[cid] = fails.get(cid, 0) + 1
                 except Exception:  # noqa: BLE001 - satu negara gagal tidak menggagalkan indeks
                     rows = None
                     fails[cid] = fails.get(cid, 0) + 1
-                    if fails[cid] >= 3:  # negara bermasalah terus: lewati
-                        pending.remove(cid)
+                if rows is None and fails.get(cid, 0) >= 3 and cid in pending:
+                    pending.remove(cid)  # negara bermasalah terus: lewati
                 if rows is not None:
                     pending.remove(cid)
                     for r in rows:
@@ -306,7 +337,7 @@ def _build_index(server: int, prev: dict | None) -> dict:
                         if k not in svcs:
                             svcs[k] = {"key": k, "name": str(r["name"]).strip(), "icon": r.get("icon")}
                         links.setdefault(k, []).append([cid, r["id"]])
-                nxt = next(it, None)
+                nxt = None if in_cooldown() else next(it, None)
                 if nxt is not None and INDEX_BUDGET - (time.monotonic() - start) > 2:
                     futs[ex.submit(fetch, nxt)] = nxt
     finally:
@@ -327,6 +358,11 @@ def service_index(db: Session, server: int) -> dict:
     if complete and time.time() - float(idx.get("built_at") or 0) < INDEX_TTL:
         _INDEX_MEM[server] = idx
         return idx
+    if (idx and in_cooldown()) or not _build_slot(db, server):
+        if idx:
+            return idx
+        if in_cooldown():
+            raise RexyzError("Server nokos sedang sibuk, coba lagi sebentar", 429)
     wip = idx if not complete else (get_setting(db, f"nokos_index_{server}_wip") or None)
     if wip and wip.get("services") is None:
         wip = None
@@ -345,6 +381,21 @@ def service_index(db: Session, server: int) -> dict:
         _save_key(db, f"nokos_index_{server}_wip", new)
     _INDEX_MEM[server] = idx
     return idx
+
+
+def _build_slot(db: Session, server: int, window: int = 60) -> bool:
+    """True bila request ini boleh membangun indeks (maks. 1 kali per jendela waktu, semua instance)."""
+    from sqlalchemy import text
+    try:
+        w = datetime.fromtimestamp(int(time.time()) // window * window, tz=timezone.utc)
+        hits = db.execute(text("""INSERT INTO rate_limits (bucket, window_start, hits) VALUES (:b, :w, 1)
+            ON CONFLICT (bucket, window_start) DO UPDATE SET hits = rate_limits.hits + 1 RETURNING hits"""),
+                          {"b": f"nokos-index-{server}", "w": w}).scalar_one()
+        db.commit()
+        return hits == 1
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        return True
 
 
 def _save_key(db: Session, key: str, value: dict) -> None:

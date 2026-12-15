@@ -105,19 +105,30 @@ function applyAll(d) {
   lists.services = (d.services || []).map((x) => ({ id: x.key, name: x.name, icon: x.icon, n: x.n }));
   svcMap = d.map || {};
 }
-async function load(url, key) {
-  const my = ++seq;
-  $("#nk-q").value = ""; crumbs();
-  $("#nk-list").innerHTML = sk(6);
+async function load(url, key, tries = 0) {
+  const my = tries ? seq : ++seq;
+  if (!tries) { $("#nk-q").value = ""; crumbs(); $("#nk-list").innerHTML = sk(6); }
   try {
     const { data } = await get(url);
     if (my !== seq) return;
     lists[key] = key === "products" ? data.products || [] : data || [];
     renderList();
-  } catch (e) { if (my === seq) $("#nk-list").innerHTML = emptyState("Gagal memuat data", e.message, "alert"); }
+  } catch (e) {
+    if (my !== seq) return;
+    if (e.status === 429 && tries < 4) {  // server nokos sibuk: coba lagi otomatis
+      const wait = 3 + tries * 2;
+      $("#nk-list").className = "nk-list";
+      $("#nk-list").innerHTML = emptyState("Server nokos sedang sibuk", `Mencoba lagi otomatis dalam ${wait} detik…`, "refresh");
+      setTimeout(() => { if (my === seq) load(url, key, tries + 1); }, wait * 1000);
+      return;
+    }
+    $("#nk-list").innerHTML = emptyState("Gagal memuat data", e.message, "alert") +
+      `<div class="row" style="justify-content:center;margin-top:.5rem"><button class="btn btn-sm" id="nk-retry">${icon("refresh")} Coba lagi</button></div>`;
+    $("#nk-retry")?.addEventListener("click", () => load(url, key));
+  }
 }
 async function loadStart(tries = 0) {
-  const my = ++seq, srv = st.server, ck = `nk-all-v1-${srv}`;
+  const my = tries ? seq : ++seq, srv = st.server, ck = `nk-all-v1-${srv}`;
   if (!tries) { $("#nk-q").value = ""; crumbs(); }
   let shown = false;
   if (!tries) {
@@ -129,9 +140,12 @@ async function loadStart(tries = 0) {
     applyAll(data);
     if (data.complete) { try { sessionStorage.setItem(ck, JSON.stringify({ t: Date.now(), d: data })); } catch { /* penuh */ } }
     if (st.server === srv && !st.country) renderList();
-    if (!data.complete && tries < 6 && st.server === srv) setTimeout(() => { if (st.server === srv) loadStart(tries + 1); }, 800);
+    if (!data.complete && tries < 3 && st.server === srv) setTimeout(() => { if (st.server === srv) loadStart(tries + 1); }, 62000);
   } catch (e) {
-    if (!shown && my === seq) $("#nk-list").innerHTML = emptyState("Gagal memuat layanan", e.message, "alert");
+    if (!shown && st.server === srv && !pickedSvc) {
+      if (e.status === 429 && tries < 4) { $("#nk-list").className = "nk-list"; $("#nk-list").innerHTML = emptyState("Server nokos sedang sibuk", "Mencoba lagi otomatis…", "refresh"); setTimeout(() => loadStart(tries + 1), 4000 + tries * 2000); }
+      else $("#nk-list").innerHTML = emptyState("Gagal memuat layanan", e.message, "alert");
+    }
   }
 }
 const loadCountries = loadStart;
