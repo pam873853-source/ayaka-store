@@ -47,35 +47,66 @@ export async function initNokos() {
 }
 
 /* ------------------------------------------------------------------ pemilihan */
+// Alur: Layanan → Negara → Produk (seperti SMM Panel: semua layanan langsung tampil).
+// Daftar layanan diambil dari katalog negara dasar (Indonesia bila ada). Saat negara dipilih,
+// layanan dicocokkan ulang ke katalog negara tsb (ID layanan bisa berbeda per negara).
+let base = null;   // negara dasar untuk daftar layanan
+let pickedSvc = null;   // layanan yang dipilih dari daftar dasar
+
 function crumbs() {
   const c = $("#nk-crumbs");
   const step = (n, label, val, back) => `<button class="nk-step ${val ? "done" : ""}" ${back ? `data-back="${back}"` : "disabled"}>
     <span class="nk-num">${val ? icon("check") : n}</span><span class="stack-sm" style="gap:0"><span class="faint">${label}</span><strong>${esc(val || "Pilih")}</strong></span></button>`;
-  c.innerHTML = step(1, "Negara", st.country?.name, st.country ? "country" : "") + step(2, "Layanan", st.service?.name, st.service ? "service" : "") + step(3, "Produk", "", "");
+  c.innerHTML = step(1, "Layanan", pickedSvc?.name, pickedSvc ? "service" : "") + step(2, "Negara", st.country?.name, st.country ? "country" : "") + step(3, "Produk", "", "");
   const q = $("#nk-q");
-  q.placeholder = !st.country ? "Cari negara…" : !st.service ? "Cari layanan (WhatsApp, Telegram, …)" : "Cari produk / operator…";
+  q.placeholder = !pickedSvc ? "Cari layanan (WhatsApp, Telegram, …)" : !st.country ? "Cari negara…" : "Cari produk / operator…";
 }
 
 function bindBuy() {
   $("#nk-servers").addEventListener("click", (e) => {
     const b = e.target.closest("[data-srv]"); if (!b) return;
-    st = { server: Number(b.dataset.srv), country: null, service: null };
+    st = { server: Number(b.dataset.srv), country: null, service: null }; pickedSvc = null;
     $$("[data-srv]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    loadCountries();
+    loadStart();
   });
   $("#nk-crumbs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-back]"); if (!b) return;
-    if (b.dataset.back === "country") { st.country = null; st.service = null; loadCountries(); }
-    else { st.service = null; loadServices(); }
+    if (b.dataset.back === "service") { pickedSvc = null; st.service = null; st.country = null; }
+    else { st.country = null; st.service = pickedSvc; }
+    $("#nk-q").value = ""; crumbs(); renderList();
   });
   $("#nk-q").addEventListener("input", renderList);
-  $("#nk-list").addEventListener("click", (e) => {
+  $("#nk-list").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-pick]"); if (!b) return;
     const kind = b.dataset.pick, id = b.dataset.id;
-    if (kind === "country") { st.country = lists.countries.find((x) => x.id === id); loadServices(); }
-    else if (kind === "service") { st.service = lists.services.find((x) => x.id === id); loadProducts(); }
-    else buy(lists.products.find((x) => x.id === id), b);
+    if (kind === "service") {
+      pickedSvc = lists.services.find((x) => x.id === id); st.service = pickedSvc; st.country = null;
+      $("#nk-q").value = ""; crumbs(); renderList();
+      $("#nk-buy").scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (kind === "country") {
+      const c = lists.countries.find((x) => x.id === id); if (!c || !pickedSvc) return;
+      const svc = await matchService(c);
+      if (!svc) { toast("Tidak tersedia", `${pickedSvc.name} belum tersedia untuk ${c.name}. Pilih negara lain.`, "error"); return; }
+      st.country = c; st.service = svc; loadProducts();
+    } else buy(lists.products.find((x) => x.id === id), b);
   });
+}
+
+const svcCache = {};
+async function svcFor(countryId) {
+  const k = `${st.server}:${countryId}`;
+  if (!svcCache[k]) svcCache[k] = get(`/api/nokos/services?server=${st.server}&country_id=${encodeURIComponent(countryId)}`).then((r) => r.data || []).catch((e) => { delete svcCache[k]; throw e; });
+  return svcCache[k];
+}
+async function matchService(c) {
+  if (base && c.id === base.id) return pickedSvc;
+  $("#nk-list").innerHTML = sk(6);
+  try {
+    const rows = await svcFor(c.id);
+    const n = norm(pickedSvc.name);
+    return rows.find((x) => norm(x.name) === n) || rows.find((x) => x.id === pickedSvc.id && norm(x.name).includes(n.split(" ")[0])) || null;
+  } catch (e) { toastError(e); return null; }
+  finally { if (!st.country) renderList(); }
 }
 
 async function load(url, key) {
@@ -89,24 +120,40 @@ async function load(url, key) {
     renderList();
   } catch (e) { if (my === seq) $("#nk-list").innerHTML = emptyState("Gagal memuat data", e.message, "alert"); }
 }
-const loadCountries = () => load(`/api/nokos/countries?server=${st.server}`, "countries");
-const loadServices = () => load(`/api/nokos/services?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}`, "services");
+async function loadStart() {
+  const my = ++seq;
+  $("#nk-q").value = ""; crumbs();
+  $("#nk-list").className = "nk-list grid-tiles nk-svc-grid";
+  $("#nk-list").innerHTML = '<div class="skeleton sk-tile"></div>'.repeat(9);
+  try {
+    const { data } = await get(`/api/nokos/countries?server=${st.server}`);
+    if (my !== seq) return;
+    const all = data || [];
+    base = all.find((c) => /indonesia/i.test(c.name) || String(c.code || "").toUpperCase() === "ID") || all[0] || null;
+    lists.countries = base ? [base, ...all.filter((c) => c !== base)] : all;
+    lists.services = base ? await svcFor(base.id) : [];
+    if (my !== seq) return;
+    renderList();
+  } catch (e) { if (my === seq) $("#nk-list").innerHTML = emptyState("Gagal memuat layanan", e.message, "alert"); }
+}
+const loadCountries = loadStart;
 const loadProducts = () => load(`/api/nokos/products?server=${st.server}&country_id=${encodeURIComponent(st.country.id)}&service_id=${encodeURIComponent(st.service.id)}`, "products");
 
 function renderList() {
   const words = norm($("#nk-q").value).split(" ").filter(Boolean);
   const ok = (t) => { const h = norm(t); return words.every((w) => h.includes(w)); };
   const list = $("#nk-list");
-  if (!st.country) {
-    const rows = lists.countries.filter((c) => ok(`${c.name} ${c.code || ""} ${c.id}`));
-    list.className = "nk-list nk-grid";
-    list.innerHTML = rows.length ? rows.map((c) => `<button class="nk-item" data-pick="country" data-id="${esc(c.id)}">${icon("globe")}<span>${esc(c.name)}</span></button>`).join("")
-      : emptyState("Negara tidak ditemukan", "", "search");
-  } else if (!st.service) {
+  if (!pickedSvc) {
     const rows = lists.services.filter((s) => ok(`${s.name} ${s.id}`));
     list.className = "nk-list grid-tiles nk-svc-grid";
     list.innerHTML = rows.length ? rows.map((s) => `<button class="card card-hover p-tile nk-svc" data-pick="service" data-id="${esc(s.id)}" aria-label="${esc(s.name)}">${svcLogo(s, "lg")}<h3>${esc(s.name)}</h3></button>`).join("")
       : emptyState("Layanan tidak ditemukan", "", "search");
+  } else if (!st.country) {
+    const head = `<div class="nk-svc-head" style="grid-column:1/-1">${svcLogo(pickedSvc, "lg")}<div class="stack-sm" style="gap:.1rem"><strong>${esc(pickedSvc.name)}</strong><span class="faint">Pilih negara nomor</span></div></div>`;
+    const rows = lists.countries.filter((c) => ok(`${c.name} ${c.code || ""} ${c.id}`));
+    list.className = "nk-list nk-grid";
+    list.innerHTML = head + (rows.length ? rows.map((c) => `<button class="nk-item" data-pick="country" data-id="${esc(c.id)}">${icon("globe")}<span>${esc(c.name)}</span>${base && c.id === base.id ? '<span class="badge plain" style="margin-left:auto">Populer</span>' : ""}</button>`).join("")
+      : emptyState("Negara tidak ditemukan", "", "search"));
   } else {
     const rows = lists.products.filter((p) => ok(`${p.name} ${p.operator || ""} ${p.operator_id || ""}`));
     list.className = "nk-list";
