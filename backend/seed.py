@@ -113,25 +113,23 @@ def ensure_extra_products() -> str:
                  "fields": '[{"key":"email","label":"Email akun tujuan","type":"email","required":true}]'}).rowcount or 0
             db.execute(text("UPDATE products SET logo_url = :logo WHERE slug = :slug AND (logo_url IS NULL OR logo_url = '')"),
                        {"slug": slug, "logo": logo})
-        # Perbarui deskripsi PopVPN lama (teks bawaan singkat) menjadi deskripsi lengkap; deskripsi buatan admin tidak ditimpa.
-        db.execute(text("UPDATE products SET description = :desc WHERE slug = 'popvpn' AND (description IS NULL OR description = '' OR description = :old)"),
-                   {"desc": POPVPN_DESC, "old": POPVPN_OLD_DESC})
-        # Deskripsi paket PopVPN sesuai jenis: No Garansi (nogar) atau Garansi. Hanya mengisi yang masih kosong / teks otomatis.
-        auto = list(POPVPN_PKG_DESC.values())
-        for kind, desc in POPVPN_PKG_DESC.items():
-            nogar = r"(no|non|tanpa)[\s_-]*gar"
-            cond = f"k.name ~* '{nogar}'" if kind == "nogar" else f"k.name ~* 'gar' AND NOT k.name ~* '{nogar}'"
-            db.execute(text(f"""
+        # Deskripsi lengkap: PopVPN = No Garansi, Alight Motion (AM) = bergaransi.
+        # Hanya menimpa deskripsi yang masih kosong / teks bawaan / teks otomatis sebelumnya; tulisan admin tidak ditimpa.
+        for slug, desc, olds, pkg_desc, pkg_olds in (
+                ("popvpn", POPVPN_DESC, POPVPN_OLD_DESCS, POPVPN_PKG_DESC, POPVPN_OLD_PKG_DESCS),
+                ("alight-motion", AM_DESC, AM_OLD_DESCS, AM_PKG_DESC, [])):
+            db.execute(text("UPDATE products SET description = :desc WHERE slug = :slug "
+                            "AND (description IS NULL OR description = '' OR description = ANY(:olds))"),
+                       {"desc": desc, "slug": slug, "olds": olds})
+            db.execute(text("""
                 UPDATE product_packages k SET description = :desc
                 FROM products p
-                WHERE k.product_id = p.id AND p.slug = 'popvpn' AND {cond}
-                  AND (k.description IS NULL OR k.description = '' OR k.description = ANY(:auto))"""),
-                {"desc": desc, "auto": auto})
+                WHERE k.product_id = p.id AND p.slug = :slug
+                  AND (k.description IS NULL OR k.description = '' OR k.description = ANY(:olds))"""),
+                {"desc": pkg_desc, "slug": slug, "olds": pkg_olds + [pkg_desc]})
         db.commit()
     return f"Produk tambahan: {n} baru"
 
-
-POPVPN_OLD_DESC = "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan."
 
 POPVPN_DESC = """Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.
 
@@ -139,31 +137,55 @@ Detail produk
 • Aplikasi: PopVPN Premium
 • Jenis: akun premium (email & sandi dikirim otomatis setelah pembayaran)
 • Durasi: sesuai paket yang dipilih (lihat label durasi pada paket)
-• Perangkat: Android / iOS / PC sesuai dukungan aplikasi PopVPN
+• Garansi: NO GARANSI (Nogar)
 
-Pilihan paket
-1. No Garansi (Nogar)
-   • Harga lebih murah.
-   • TIDAK ADA garansi dan TIDAK ADA penggantian akun.
-   • Bila ada kendala setelah akun dikirim (premium hilang, akun keluar, tidak bisa login, dll.), tidak bisa diklaim atau diganti.
+Ketentuan No Garansi
+• Produk ini TIDAK ADA garansi dan TIDAK ADA penggantian akun.
+• Bila ada kendala setelah akun dikirim (premium hilang, akun keluar, tidak bisa login, dll.), tidak bisa diklaim, diganti, maupun di-refund.
+• Pastikan sudah paham ketentuan ini sebelum membeli.
 
-2. Garansi
-   • Bergaransi selama durasi paket.
-   • Bila premium hilang / akun bermasalah selama masa garansi, hubungi admin untuk klaim garansi.
-   • Admin akan mengaktifkan ulang premium pada akun kamu atau mengganti dengan akun baru.
-
-Cara klaim garansi (khusus paket Garansi)
-• Hubungi admin melalui WhatsApp / kontak di website.
-• Sertakan nomor pesanan dan screenshot kendala (mis. status premium hilang).
-• Klaim diproses oleh admin: premium diaktifkan ulang atau akun diganti yang baru.
-
-Ketentuan
-• Dilarang mengganti email/sandi akun dan dilarang membagikan akun ke orang lain; pelanggaran membuat garansi hangus.
-• Garansi hanya berlaku selama masa durasi paket dan hanya untuk paket Garansi.
+Ketentuan lain
+• Dilarang mengganti email/sandi akun dan membagikan akun ke orang lain.
 • Pembelian yang sudah dikirim tidak dapat dibatalkan / refund.
 • Dengan membeli, kamu dianggap menyetujui ketentuan di atas."""
 
-POPVPN_PKG_DESC = {
-    "nogar": "No Garansi (Nogar): tanpa garansi & tanpa penggantian. Bila ada kendala (premium hilang, tidak bisa login, dll.), akun tidak dapat diklaim atau diganti.",
-    "garansi": "Bergaransi selama durasi paket: bila premium hilang, hubungi admin untuk klaim garansi — premium diaktifkan ulang atau akun diganti yang baru.",
-}
+POPVPN_PKG_DESC = "No Garansi (Nogar): tanpa garansi & tanpa penggantian. Bila ada kendala (premium hilang, tidak bisa login, dll.), akun tidak dapat diklaim atau diganti."
+
+AM_DESC = """Akses fitur Pro Alight Motion: tanpa watermark, efek premium, keyframe lanjutan, dan ekspor kualitas tinggi.
+
+Detail produk
+• Aplikasi: Alight Motion Pro (AM)
+• Jenis: akun premium (dikirim otomatis setelah pembayaran)
+• Durasi: sesuai paket yang dipilih (lihat label durasi pada paket)
+• Garansi: BERGARANSI selama durasi paket
+
+Garansi
+• Bila premium hilang / akun bermasalah selama masa durasi paket, kamu bisa klaim garansi langsung ke admin.
+• Admin akan mengaktifkan ulang premium pada akun kamu atau mengganti dengan akun baru.
+
+Cara klaim garansi
+• Hubungi admin melalui WhatsApp / kontak di website.
+• Sertakan nomor pesanan dan screenshot kendala (mis. status Pro hilang).
+• Klaim diproses admin: premium diaktifkan ulang atau akun diganti yang baru.
+
+Ketentuan
+• Dilarang mengganti email/sandi akun dan membagikan akun ke orang lain; pelanggaran membuat garansi hangus.
+• Garansi hanya berlaku selama masa durasi paket.
+• Pembelian yang sudah dikirim tidak dapat dibatalkan / refund.
+• Dengan membeli, kamu dianggap menyetujui ketentuan di atas."""
+
+AM_PKG_DESC = "Bergaransi selama durasi paket: bila premium hilang, klaim garansi ke admin — premium diaktifkan ulang atau akun diganti yang baru."
+
+AM_OLD_DESCS = ["Akses fitur Pro Alight Motion: tanpa watermark, efek premium, keyframe lanjutan, dan ekspor kualitas tinggi."]
+
+# Teks bawaan & teks otomatis versi sebelumnya (boleh ditimpa dengan teks baru)
+POPVPN_OLD_DESCS = [
+    "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan. No Garansi (Nogar): tanpa garansi & tanpa penggantian bila ada kendala.",
+    "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.",
+    "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan. Paket No Garansi (Nogar): tanpa garansi & tanpa penggantian bila ada kendala. Paket Garansi: bila premium hilang selama durasi paket, klaim ke admin untuk diaktifkan ulang atau diganti akun baru.",
+    'Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.\n\nDetail produk\n• Aplikasi: PopVPN Premium\n• Jenis: akun premium (email & sandi dikirim otomatis setelah pembayaran)\n• Durasi: sesuai paket yang dipilih (lihat label durasi pada paket)\n• Perangkat: Android / iOS / PC sesuai dukungan aplikasi PopVPN\n\nPilihan paket\n1. No Garansi (Nogar)\n   • Harga lebih murah.\n   • TIDAK ADA garansi dan TIDAK ADA penggantian akun.\n   • Bila ada kendala setelah akun dikirim (premium hilang, akun keluar, tidak bisa login, dll.), tidak bisa diklaim atau diganti.\n\n2. Garansi\n   • Bergaransi selama durasi paket.\n   • Bila premium hilang / akun bermasalah selama masa garansi, hubungi admin untuk klaim garansi.\n   • Admin akan mengaktifkan ulang premium pada akun kamu atau mengganti dengan akun baru.\n\nCara klaim garansi (khusus paket Garansi)\n• Hubungi admin melalui WhatsApp / kontak di website.\n• Sertakan nomor pesanan dan screenshot kendala (mis. status premium hilang).\n• Klaim diproses oleh admin: premium diaktifkan ulang atau akun diganti yang baru.\n\nKetentuan\n• Dilarang mengganti email/sandi akun dan dilarang membagikan akun ke orang lain; pelanggaran membuat garansi hangus.\n• Garansi hanya berlaku selama masa durasi paket dan hanya untuk paket Garansi.\n• Pembelian yang sudah dikirim tidak dapat dibatalkan / refund.\n• Dengan membeli, kamu dianggap menyetujui ketentuan di atas.',
+]
+POPVPN_OLD_PKG_DESCS = [
+    "No Garansi (Nogar): tanpa garansi & tanpa penggantian. Bila ada kendala (premium hilang, tidak bisa login, dll.), akun tidak dapat diklaim atau diganti.",
+    "Bergaransi selama durasi paket: bila premium hilang, hubungi admin untuk klaim garansi — premium diaktifkan ulang atau akun diganti yang baru.",
+]
