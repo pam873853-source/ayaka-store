@@ -98,9 +98,7 @@ def ensure_extra_products() -> str:
     """Tambahkan produk katalog baru ke database lama tanpa perlu menjalankan ulang schema.sql (idempoten)."""
     from sqlalchemy import text
     from database import SessionLocal
-    rows = [("popvpn", "PopVPN", "VPN cepat & aman versi Premium",
-             "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.",
-             "/assets/logos/popvpn.png", 10)]
+    rows = [("popvpn", "PopVPN", "VPN cepat & aman versi Premium", POPVPN_DESC, "/assets/logos/popvpn.png", 10)]
     with SessionLocal() as db:
         n = 0
         for slug, name, short, desc, logo, order in rows:
@@ -115,5 +113,57 @@ def ensure_extra_products() -> str:
                  "fields": '[{"key":"email","label":"Email akun tujuan","type":"email","required":true}]'}).rowcount or 0
             db.execute(text("UPDATE products SET logo_url = :logo WHERE slug = :slug AND (logo_url IS NULL OR logo_url = '')"),
                        {"slug": slug, "logo": logo})
+        # Perbarui deskripsi PopVPN lama (teks bawaan singkat) menjadi deskripsi lengkap; deskripsi buatan admin tidak ditimpa.
+        db.execute(text("UPDATE products SET description = :desc WHERE slug = 'popvpn' AND (description IS NULL OR description = '' OR description = :old)"),
+                   {"desc": POPVPN_DESC, "old": POPVPN_OLD_DESC})
+        # Deskripsi paket PopVPN sesuai jenis: No Garansi (nogar) atau Garansi. Hanya mengisi yang masih kosong / teks otomatis.
+        auto = list(POPVPN_PKG_DESC.values())
+        for kind, desc in POPVPN_PKG_DESC.items():
+            nogar = r"(no|non|tanpa)[\s_-]*gar"
+            cond = f"k.name ~* '{nogar}'" if kind == "nogar" else f"k.name ~* 'gar' AND NOT k.name ~* '{nogar}'"
+            db.execute(text(f"""
+                UPDATE product_packages k SET description = :desc
+                FROM products p
+                WHERE k.product_id = p.id AND p.slug = 'popvpn' AND {cond}
+                  AND (k.description IS NULL OR k.description = '' OR k.description = ANY(:auto))"""),
+                {"desc": desc, "auto": auto})
         db.commit()
     return f"Produk tambahan: {n} baru"
+
+
+POPVPN_OLD_DESC = "Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan."
+
+POPVPN_DESC = """Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.
+
+Detail produk
+• Aplikasi: PopVPN Premium
+• Jenis: akun premium (email & sandi dikirim otomatis setelah pembayaran)
+• Durasi: sesuai paket yang dipilih (lihat label durasi pada paket)
+• Perangkat: Android / iOS / PC sesuai dukungan aplikasi PopVPN
+
+Pilihan paket
+1. No Garansi (Nogar)
+   • Harga lebih murah.
+   • TIDAK ADA garansi dan TIDAK ADA penggantian akun.
+   • Bila ada kendala setelah akun dikirim (premium hilang, akun keluar, tidak bisa login, dll.), tidak bisa diklaim atau diganti.
+
+2. Garansi
+   • Bergaransi selama durasi paket.
+   • Bila premium hilang / akun bermasalah selama masa garansi, hubungi admin untuk klaim garansi.
+   • Admin akan mengaktifkan ulang premium pada akun kamu atau mengganti dengan akun baru.
+
+Cara klaim garansi (khusus paket Garansi)
+• Hubungi admin melalui WhatsApp / kontak di website.
+• Sertakan nomor pesanan dan screenshot kendala (mis. status premium hilang).
+• Klaim diproses oleh admin: premium diaktifkan ulang atau akun diganti yang baru.
+
+Ketentuan
+• Dilarang mengganti email/sandi akun dan dilarang membagikan akun ke orang lain; pelanggaran membuat garansi hangus.
+• Garansi hanya berlaku selama masa durasi paket dan hanya untuk paket Garansi.
+• Pembelian yang sudah dikirim tidak dapat dibatalkan / refund.
+• Dengan membeli, kamu dianggap menyetujui ketentuan di atas."""
+
+POPVPN_PKG_DESC = {
+    "nogar": "No Garansi (Nogar): tanpa garansi & tanpa penggantian. Bila ada kendala (premium hilang, tidak bisa login, dll.), akun tidak dapat diklaim atau diganti.",
+    "garansi": "Bergaransi selama durasi paket: bila premium hilang, hubungi admin untuk klaim garansi — premium diaktifkan ulang atau akun diganti yang baru.",
+}

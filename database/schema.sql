@@ -618,7 +618,7 @@ FROM product_categories c,
   ('vsco','VSCO','Filter & editor foto premium','Akses preset dan alat edit foto VSCO membership.','/assets/logos/vsco.svg','COMING_SOON',7),
   ('remini','Remini','Peningkat kualitas foto AI','Fitur Pro Remini untuk meningkatkan kualitas foto.','/assets/logos/remini.webp','COMING_SOON',8),
   ('picsart','PicsArt','Editor foto & video kreatif','Fitur Gold PicsArt untuk editing kreatif.','/assets/logos/picsart.webp','COMING_SOON',9),
-  ('popvpn','PopVPN','VPN cepat & aman versi Premium','Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan.','/assets/logos/popvpn.png','COMING_SOON',10)
+  ('popvpn','PopVPN','VPN cepat & aman versi Premium','Akses PopVPN Premium: server lebih banyak, koneksi cepat dan stabil, tanpa iklan. Paket No Garansi (Nogar): tanpa garansi & tanpa penggantian bila ada kendala. Paket Garansi: bila premium hilang selama durasi paket, klaim ke admin untuk diaktifkan ulang atau diganti akun baru.','/assets/logos/popvpn.png','COMING_SOON',10)
  ) AS v(slug,name,short_desc,description,logo_url,status,sort_order)
 WHERE c.slug = 'app-premium'
 ON CONFLICT (slug) DO NOTHING;
