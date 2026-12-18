@@ -137,7 +137,8 @@ export function initTextAnim(root = document) {
     played.add(k);
     if (!el._tx.skipFirst) el.classList.add("tx-pending");
     io.observe(el);
-    if (kind === "nav") {
+    // Sidebar: tanpa block reveal (sapuan blok) saat menu disentuh/di-hover.
+    if (kind === "nav" && !el.closest(".sidebar")) {
       const host = el.closest("a, button") || el;
       const go = () => lib().then((g) => hoverNav(g, el)).catch(() => {});
       host.addEventListener("pointerenter", go);
