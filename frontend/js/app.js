@@ -283,13 +283,26 @@ document.addEventListener("click", (e) => { const t = e.target.closest("[data-th
 let lastY = scrollY, dirDown = true;
 addEventListener("scroll", () => { const y = scrollY; dirDown = y >= lastY; lastY = y; }, { passive: true });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* Gaya Izzxd: elemen muncul sekali (tidak berkedip saat digulir balik), naik + sedikit membesar,
+   dengan jeda bertahap per elemen yang masuk layar bersamaan (maks 5 × 90ms). */
+export const EASE = "cubic-bezier(.16,1,.3,1)";
 const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionObserver((entries) => {
+  let k = 0;
   for (const en of entries) {
-    const el = en.target;
-    if (en.isIntersecting) { el.dataset.dir = dirDown ? "up" : "down"; requestAnimationFrame(() => el.classList.add("in")); }
-    else { el.classList.remove("in"); el.dataset.dir = dirDown ? "down" : "up"; }
+    if (!en.isIntersecting) continue;
+    const el = en.target; io.unobserve(el);
+    el.dataset.dir = dirDown ? "up" : "down";
+    el.style.setProperty("--rd", Math.min(k++, 5) * 90 + "ms");
+    requestAnimationFrame(() => el.classList.add("in"));
+    setTimeout(() => el.style.removeProperty("--rd"), 1400);
   }
-}, { threshold: 0, rootMargin: "0px 0px -8% 0px" }) : null;
+}, { threshold: .1, rootMargin: "0px 0px -6% 0px" }) : null;
+/** Animasi masuk ala Izzxd (Web Animations API, GPU): dari bawah + skala, easing expo-out. */
+export function enter(el, from, ms = 620, delay = 0) {
+  if (reduceMotion || !el || !el.animate) return;
+  el.animate([from || { opacity: 0, transform: "translateY(20px) scale(.96)" }, { opacity: 1, transform: "none" }],
+    { duration: ms, delay, easing: EASE, fill: "backwards" });
+}
 /* ------------------------------------------------------------------ marquee logo */
 export const SOCIAL_LOGOS = [["Instagram", "instagram"], ["TikTok", "tiktok"], ["YouTube", "youtube"], ["Facebook", "facebook"], ["Telegram", "telegram"],
   ["X (Twitter)", "x"], ["Threads", "threads"], ["Spotify", "spotify"], ["Discord", "discord"], ["Twitch", "twitch"], ["Snapchat", "snapchat"],
@@ -339,6 +352,17 @@ function enhancePasswords(root = document) {
     wrap.appendChild(btn);
   });
 }
+/* Ripple halus pada tombol & menu bawah (gaya Izzxd): lingkaran membesar dari titik sentuh lalu memudar. */
+document.addEventListener("pointerdown", (e) => {
+  if (reduceMotion || (e.pointerType === "mouse" && e.button !== 0)) return;
+  const b = e.target.closest?.(".btn:not([disabled]):not(.is-loading), .bn-item"); if (!b) return;
+  const r = b.getBoundingClientRect(), d = Math.hypot(r.width, r.height) * 2;
+  const dot = document.createElement("span");
+  dot.className = "rp-dot"; dot.setAttribute("aria-hidden", "true");
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.classList.add("rp-host"); b.appendChild(dot);
+  dot.addEventListener("animationend", () => dot.remove(), { once: true });
+}, { passive: true });
 /* Micro-animasi kartu KPI: efek tekan + riak dari titik sentuh. Murni visual, tidak memicu aksi apa pun. */
 (function kpiPress() {
   const release = (card) => { if (card) card.classList.remove("is-pressed"); };
@@ -808,8 +832,11 @@ function playEnter(main, from, to, push) {
   void main.offsetWidth;                         // restart animasi bila pindah cepat berturut-turut
   main.classList.add("pg-enter");
   root.classList.add("spa-enter");               // konten .reveal di layar langsung tampil, ikut animasi halaman
+  // Gaya Izzxd: setiap blok di halaman masuk bergantian (stagger 60ms), naik 20px + skala .96 → 1.
+  const kids = [...main.children].filter((c) => c.offsetParent !== null || c.getClientRects().length).slice(0, 14);
+  (kids.length ? kids : [main]).forEach((c, k) => { c.getAnimations?.().forEach((a) => a.cancel()); enter(c, null, 620, k * 60); });
   clearTimeout(enterTimer);
-  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter"); }, 560);
+  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter"); }, 1100);
 }
 /* Halaman yang dibuka dengan muat ulang penuh dari menu situs ini (mis. beranda → login/produk) juga muncul dari bawah. */
 function playFirstEnter() {
