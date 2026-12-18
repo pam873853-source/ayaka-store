@@ -1006,6 +1006,11 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .tx-in { display: inline; }
 .tx-block { position: absolute; inset: -.06em -.12em; background: var(--text); border-radius: 3px; transform: scaleX(0); pointer-events: none; z-index: 1; }
 .eyebrow .tx-block { inset: -.15em -.3em; border-radius: 2px; }
+/* menu navigasi: mask (teks naik dari balik mask) + blok saat hover */
+.tx-mk { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .12em; margin-bottom: -.12em; }
+.tx-mk > .tx-in { display: inline-block; }
+[data-tx-kind="nav"] .tx-bw { line-height: inherit; }
+[data-tx-kind="nav"] .tx-block { inset: -.05em -.15em; border-radius: 2px; }
 /* elemen yang dianimasikan GSAP tidak ikut digeser .reveal agar gerakan tidak dobel */
 .display.reveal[data-tx-kind], .lead.reveal[data-tx-kind] { transform: none; }
 @media (prefers-reduced-motion: reduce) { .tx-pending { visibility: visible; } }
