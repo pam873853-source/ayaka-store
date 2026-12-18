@@ -27,7 +27,11 @@ const MAX_KEEP = 60;
 /** Markdown ringan yang aman: escape dulu, lalu **tebal**, *miring*, `kode`, daftar, dan baris baru. */
 function md(text) {
   const inline = (s) => s.replace(/&#96;([^&]+?)&#96;/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    // link WhatsApp admin jadi bisa diklik (hanya wa.me agar aman)
+    .replace(/https:\/\/wa\.me\/(\d{8,15})(?:\?[^\s<)]*)?/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
+    .replace(/(^|[^\d/])(\+62[\s-]?8\d{2}[\s-]?\d{3,4}[\s-]?\d{3,5})(?![\d])/g,
+      (_, pre, n) => `${pre}<a href="https://wa.me/${n.replace(/\D/g, "")}" target="_blank" rel="noopener noreferrer">${n}</a>`);
   const lines = esc(text).split(/\r?\n/);
   let html = "", list = null;
   const close = () => { if (list) { html += `</${list}>`; list = null; } };
