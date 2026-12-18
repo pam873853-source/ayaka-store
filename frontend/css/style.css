@@ -806,18 +806,16 @@ html { background: var(--bg); }
 html.spa .reveal { transition-duration: 160ms; }
 html.spa .reveal-stagger > * { transition-delay: calc(var(--i, 0) * 15ms); }
 
-/* Transisi antar halaman (navigasi instan): fade + geser halus, mulai seketika tanpa jeda */
-#main.pg-enter { animation: pgEnter 200ms cubic-bezier(.2,.9,.25,1) both; will-change: transform, opacity; }
-#main.pg-next { --pg-x: 44px; --pg-y: 0px; }
-#main.pg-prev { --pg-x: -44px; --pg-y: 0px; }
-#main.pg-up   { --pg-x: 0px; --pg-y: 22px; }
-#main.pg-down { --pg-x: 0px; --pg-y: -22px; }
+/* Transisi antar halaman: setiap menu dipencet, halaman baru muncul dari bawah (naik + fade), halus & ringan (GPU). */
+#main.pg-enter, #app.pg-enter { animation: pgEnter 520ms cubic-bezier(.16, 1, .3, 1) both; will-change: transform, opacity; }
 @keyframes pgEnter {
-  from { opacity: .001; transform: translate3d(var(--pg-x, 0), var(--pg-y, 8px), 0); }
+  from { opacity: 0; transform: translate3d(0, 56px, 0); }
   to   { opacity: 1; transform: none; }
 }
+/* Menu bagian (Kategori, App Premium, FAQ, ...) di beranda: bagian tujuan ikut muncul dari bawah */
+.sec-enter { animation: pgEnter 560ms cubic-bezier(.16, 1, .3, 1) both; }
 html.spa-enter #main .reveal { opacity: 1; transform: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { #main.pg-enter { animation: pgFade 120ms ease both; } @keyframes pgFade { from { opacity: .4; } to { opacity: 1; } } }
+@media (prefers-reduced-motion: reduce) { .sec-enter { animation: none; } #main.pg-enter { animation: pgFade 120ms ease both; } @keyframes pgFade { from { opacity: .4; } to { opacity: 1; } } }
 
 /* ------------------------------------------------------------------ Nokos */
 .nk-servers { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }

@@ -803,14 +803,30 @@ export async function navigate(href, { push = true } = {}) {
 let enterTimer = 0, curBn = -1;
 function playEnter(main, from, to, push) {
   const root = document.documentElement;
-  const dir = from >= 0 && to >= 0 && from !== to ? (to > from ? "next" : "prev") : (push ? "up" : "down");
-  main.classList.remove("pg-enter", "pg-next", "pg-prev", "pg-up", "pg-down");
+  // Semua menu: halaman baru selalu muncul dari bawah.
+  main.classList.remove("pg-enter");
   void main.offsetWidth;                         // restart animasi bila pindah cepat berturut-turut
-  main.classList.add("pg-enter", "pg-" + dir);
+  main.classList.add("pg-enter");
   root.classList.add("spa-enter");               // konten .reveal di layar langsung tampil, ikut animasi halaman
   clearTimeout(enterTimer);
-  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter", "pg-" + dir); }, 280);
+  enterTimer = setTimeout(() => { root.classList.remove("spa-enter"); main.classList.remove("pg-enter"); }, 560);
 }
+/* Halaman yang dibuka dengan muat ulang penuh dari menu situs ini (mis. beranda → login/produk) juga muncul dari bawah. */
+function playFirstEnter() {
+  const main = $("#main") || $("#app"); if (!main) return;
+  let fromSite = false;
+  try { fromSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {}
+  const nav = performance.getEntriesByType?.("navigation")?.[0];
+  if (!fromSite || (nav && nav.type === "reload")) return;
+  playEnter(main, -1, -1, true);
+}
+/* Menu bagian di beranda (#kategori, #app-premium, #faq, ...): bagian tujuan muncul dari bawah setelah digulir. */
+appDocOn("click", (e) => {
+  const a = e.target.closest?.('.nav-links a[href^="#"], .mobile-menu a[href^="#"], .footer a[href^="#"]'); if (!a) return;
+  const sec = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1))); if (!sec) return;
+  sec.classList.remove("sec-enter"); void sec.offsetWidth; sec.classList.add("sec-enter");
+  setTimeout(() => sec.classList.remove("sec-enter"), 620);
+});
 function setupSpa() {
   if (!$("#main") || !SPA[fileOf(location)]) return;
   spaReady = true;
@@ -902,6 +918,7 @@ async function boot() {
   });
   activated.then(() => { startStatusPolling(); if (page !== "admin") track(); });
   if (shell) setupSpa();                           // pasang sebelum init halaman agar timer/listener halaman pertama ikut terpantau
+  playFirstEnter();                                // dibuka dari menu situs → halaman muncul dari bawah
   try { await PAGES[page]?.(); }
   catch (e) { console.error(e); toastError(e); }
   observeReveal();
