@@ -1014,3 +1014,21 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 /* elemen yang dianimasikan GSAP tidak ikut digeser .reveal agar gerakan tidak dobel */
 .display.reveal[data-tx-kind], .lead.reveal[data-tx-kind] { transform: none; }
 @media (prefers-reduced-motion: reduce) { .tx-pending { visibility: visible; } }
+
+/* ---------------------------------------------------------------- Block Reveal ringan: daftar produk (CSS, GPU) */
+.bx { position: relative; }
+.smm-main h4.bx, .nk-svc-head strong.bx { width: fit-content; max-width: 100%; }
+.bx:not(.bx-in):not(.bx-off) { color: transparent; }
+.bx::after { content: ""; position: absolute; inset: -.04em -.14em; border-radius: 3px; background: var(--text); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
+.bx-off::after { content: none; }
+.bx.bx-in { animation: bx-text .8s cubic-bezier(.77, 0, .18, 1) var(--bxd, 0ms) both; }
+.bx.bx-in::after { animation: bx-block .8s cubic-bezier(.77, 0, .18, 1) var(--bxd, 0ms) both; will-change: transform; }
+.bx.bx-skip, .bx.bx-skip::after { animation: none; }
+@keyframes bx-block {
+  0% { transform: scaleX(0); transform-origin: 0 50%; }
+  50% { transform: scaleX(1); transform-origin: 0 50%; }
+  50.01% { transform: scaleX(1); transform-origin: 100% 50%; }
+  100% { transform: scaleX(0); transform-origin: 100% 50%; }
+}
+@keyframes bx-text { 0%, 50% { color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .bx, .bx::after { animation: none !important; color: inherit !important; } .bx::after { content: none; } }

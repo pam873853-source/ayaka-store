@@ -153,3 +153,55 @@ export function initTextAnim(root = document) {
     mark(el, "nav", i);
   });
 }
+
+/* =====================================================================================
+   Block Reveal ringan untuk daftar produk (App Premium, Top Up Game, SMM Panel, Nokos).
+   Murni CSS (hanya transform pada ::after → dikerjakan GPU, tanpa patah-patah) dan satu
+   IntersectionObserver bersama, sehingga tetap mulus walau ada ratusan layanan.
+   Permanen: diputar ulang setiap kali item masuk layar; daftar yang dirender ulang
+   (filter/polling) tidak membuat item yang sedang terlihat berkedip. */
+const BX_SEL = [
+  ".p-tile > h3",              // kartu produk App Premium / Top Up Game / SMM / Nokos, platform SMM, layanan Nokos
+  ".grid-tiles > .tiles-head > span:first-child",
+  ".smm-row .smm-main h4",     // daftar layanan SMM & produk Nokos
+  ".nk-item > span:not(.badge)", // daftar negara Nokos
+  ".nk-svc-head strong",
+].map((s) => `${s}:not(.bx)`).join(",");
+const bxPlayed = new Set();
+const bxKey = (el) => `${location.pathname}|${el.textContent.trim().slice(0, 80)}`;
+let bxBatch = 0, bxBatchReset = 0;
+const bxIo = "IntersectionObserver" in window && !reduce ? new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    const el = en.target;
+    if (en.isIntersecting) {
+      if (el.classList.contains("bx-in")) continue;
+      if (el._bxSkip) { el._bxSkip = false; el.classList.add("bx-in", "bx-skip"); continue; }
+      // jeda bertahap untuk item yang masuk layar bersamaan (maks. 8 tingkat agar tidak lama)
+      el.style.setProperty("--bxd", `${Math.min(bxBatch++, 8) * 45}ms`);
+      el.classList.remove("bx-skip"); el.classList.add("bx-in");
+    } else if (el.classList.contains("bx-in")) {
+      el.classList.remove("bx-in", "bx-skip");
+    }
+  }
+  cancelAnimationFrame(bxBatchReset); bxBatchReset = requestAnimationFrame(() => (bxBatch = 0));
+}, { threshold: 0.05, rootMargin: "0px 0px -3% 0px" }) : null;
+
+function bxScan(root = document) {
+  if (!bxIo) return;
+  root.querySelectorAll(BX_SEL).forEach((el) => {
+    if (el.closest(".admin-shell, .modal") || !el.textContent.trim()) { el.classList.add("bx", "bx-off"); return; }
+    const k = bxKey(el);
+    el._bxSkip = bxPlayed.has(k) && el.getBoundingClientRect().top < innerHeight; // render ulang saat terlihat
+    bxPlayed.add(k);
+    el.classList.add("bx");
+    bxIo.observe(el);
+  });
+}
+// Daftar produk dirender dinamis (API) → pantau perubahan DOM, dipindai sekali per frame.
+if (bxIo) {
+  let queued = false;
+  const run = () => { queued = false; bxScan(); };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", run, { once: true }); else run();
+}
