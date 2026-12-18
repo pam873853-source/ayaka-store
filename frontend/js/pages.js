@@ -58,6 +58,7 @@ export async function initLogin() {
   if (currentSession()) { location.replace(next); return; }
   let mode = params.get("mode") === "register" ? "register" : "login";
   const root = $("#app");
+  let firstRender = true;
   const render = () => {
     root.innerHTML = `<div class="auth-wrap"><div class="auth-card">
       <div class="row-between">${brand()}<div class="segmented" role="group" aria-label="Tema">${["system", "dark", "light"].map((t) => `<button type="button" data-theme-set="${t}" aria-pressed="${(document.documentElement.dataset.themePref || "system") === t}" title="${{ system: "Sistem", dark: "Gelap", light: "Terang" }[t]}">${icon({ system: "monitor", dark: "moon", light: "sun" }[t])}<span class="sr-only">${t}</span></button>`).join("")}</div></div>
@@ -89,6 +90,20 @@ export async function initLogin() {
         <div class="marquee reverse"><div class="marquee-track" data-mq="social"></div></div>
       </section></div>`;
     fillShowcase();
+    // Animasi masuk gaya Izzxd: elemen kartu muncul bergantian (naik + skala, expo-out).
+    // Render pertama: seluruh kartu. Ganti tab Masuk/Daftar: cukup judul & isi form agar terasa ringan.
+    {
+      const en = appNs.enter;
+      if (en) {
+        const card = root.querySelector(".auth-card > .card");
+        const els = firstRender
+          ? [root.querySelector(".auth-card > .row-between"), ...card.children, ...card.querySelectorAll("#auth-form > *"), root.querySelector(".auth-card > .hint"), root.querySelector(".auth-showcase")]
+          : [card.children[1], ...card.querySelectorAll("#auth-form > *")];
+        els.filter((el) => el && !el.hidden && el.id !== "auth-form").slice(0, 16)
+          .forEach((el, k) => en(el, firstRender ? null : { opacity: 0, transform: "translateY(10px)" }, firstRender ? 620 : 420, (firstRender ? 80 : 0) + k * (firstRender ? 55 : 35)));
+      }
+      firstRender = false;
+    }
     $$("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; history.replaceState(null, "", mode === "register" ? "login.html?mode=register" : "login.html"); render(); }));
     const form = $("#auth-form");
     const tsP = turnstileWidget($("[data-ts]"), { action: mode });
@@ -133,8 +148,8 @@ export async function initLogin() {
     });
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); showFieldErrors(form, null);
-      if (!form.reportValidity()) return;
-      if (!requireTerms()) return;
+      if (!form.reportValidity()) { appNs.shake?.(form.closest(".card")); return; }
+      if (!requireTerms()) { appNs.shake?.(termsBox?.closest(".check-line")); return; }
       const ts = await needToken(); if (!ts) return;
       const btn = form.querySelector("button[type=submit]"); setLoading(btn, true);
       const fd = Object.fromEntries(new FormData(form));
@@ -147,7 +162,7 @@ export async function initLogin() {
         toast(mode === "login" ? "Berhasil masuk" : "Akun dibuat", "", "success");
         const admin = s.user.roles.includes("admin");
         location.href = admin && !params.get("next") ? "admin.html" : next;
-      } catch (err) { setLoading(btn, false); ts.reset(); showFieldErrors(form, err); toastError(err); }
+      } catch (err) { setLoading(btn, false); ts.reset(); showFieldErrors(form, err); toastError(err); appNs.shake?.(form.closest(".card")); }
     });
   };
   render();

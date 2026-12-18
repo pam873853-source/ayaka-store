@@ -1079,7 +1079,13 @@ body.leaving { transition: opacity 220ms var(--ease), transform 220ms var(--ease
 /* input fokus */
 .input, .select, textarea.input { transition: border-color .2s, box-shadow .3s var(--ease), background .2s; }
 
+/* login & produk */
+.shake { animation: sk .42s var(--ease); }
+@keyframes sk { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+#product-grid > * { backface-visibility: hidden; }
+
 @media (prefers-reduced-motion: reduce) {
+  .shake { animation: none; }
   .reveal, .reveal[data-dir="down"] { opacity: 1; transform: none; transition: none; }
   .rp-dot { display: none; }
   #main.pg-enter, #app.pg-enter, .sec-enter, #product-grid.grid-enter { animation: none; }

@@ -91,7 +91,12 @@ export async function initProducts() {
   const grid = $("#product-grid"), tabs = $("#cat-tabs"), search = $("#product-search");
   let catalog = [];
   // Animasi daftar saat ganti kategori: satu lapisan transform/opacity agar mulus, tanpa blok hitam.
-  const animateGrid = () => { grid.classList.remove("grid-enter"); void grid.offsetWidth; grid.classList.add("grid-enter"); };
+  // Gaya Izzxd: ubin produk muncul bergantian (naik 14px + skala .96, stagger 30ms, maks 24 ubin) — hanya transform/opacity.
+  const animateGrid = () => {
+    const en = appNs.enter;
+    if (!en) { grid.classList.remove("grid-enter"); void grid.offsetWidth; grid.classList.add("grid-enter"); return; }
+    [...grid.children].slice(0, 24).forEach((el, k) => en(el, { opacity: 0, transform: "translateY(14px) scale(.96)" }, 520, k * 30));
+  };
   const titles = { all: ["Semua Produk", "Layanan digital AYAKA STORE dengan status real-time."],
     "app-premium": ["App Premium", "Akun & langganan aplikasi premium. Status dan stok diperbarui langsung dari database."],
     "game-topup": ["Game Top Up", "Top up game favorit. Layanan akan aktif setelah dibuka admin."],
@@ -138,10 +143,12 @@ export async function initProducts() {
     render();
     if (cat !== prev) animateGrid();
   });
-  search.addEventListener("input", render);
-  $("#status-filter").addEventListener("change", render);
+  // Pencarian: animasi hanya bila hasil berubah, supaya mengetik tidak membuat ubin berkedip.
+  search.addEventListener("input", () => { const before = grid.innerHTML; render(); if (grid.innerHTML !== before) animateGrid(); });
+  $("#status-filter").addEventListener("change", () => { render(); animateGrid(); });
   grid.innerHTML = '<div class="skeleton sk-tile"></div>'.repeat(9);
-  const load = async () => { try { catalog = (await get("/api/catalog")).data; render(); } catch (e) { grid.innerHTML = emptyState("Gagal memuat katalog", e.message, "alert"); } };
+  let firstLoad = true;   // animasi hanya saat katalog pertama tampil, bukan saat polling berkala
+  const load = async () => { try { catalog = (await get("/api/catalog")).data; render(); if (firstLoad) animateGrid(); } catch (e) { grid.innerHTML = emptyState("Gagal memuat katalog", e.message, "alert"); } finally { firstLoad = false; } };
   await load();
   setInterval(() => { if (!document.hidden) load(); }, POLL_PRODUCT_MS * 3);
 }

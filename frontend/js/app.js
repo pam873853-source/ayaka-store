@@ -297,6 +297,12 @@ const io = "IntersectionObserver" in window && !reduceMotion ? new IntersectionO
     setTimeout(() => el.style.removeProperty("--rd"), 1400);
   }
 }, { threshold: .1, rootMargin: "0px 0px -6% 0px" }) : null;
+/** Getar singkat (form gagal / input salah), gaya Izzxd. */
+export function shake(el) {
+  if (!el || reduceMotion) return;
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 450);
+}
 /** Animasi masuk ala Izzxd (Web Animations API, GPU): dari bawah + skala, easing expo-out. */
 export function enter(el, from, ms = 620, delay = 0) {
   if (reduceMotion || !el || !el.animate) return;
@@ -746,7 +752,7 @@ export function refreshBalance(v) { $$("[data-balance]").forEach((el) => (el.tex
 // Header, sidebar & menu bawah tetap; hanya isi #main yang diganti. Template HTML tiap halaman di-cache.
 const SPA = { "dashboard.html": 1, "products.html": 1, "product.html": 1, "transactions.html": 1, "statistics.html": 1,
   "topup.html": 1, "profile.html": 1, "settings.html": 1, "smm.html": 1, "nokos.html": 1, "docs.html": 1, "redeem.html": 1, "rating.html": 1 };
-const MOD = { products: "./products.js?v=20261215d", product: "./products.js?v=20261215d", smm: "./smm.js?v=20261215a", nokos: "./nokos.js?v=20261215f", rating: "./ratings.js?v=20261214a" };
+const MOD = { products: "./products.js?v=20261218a", product: "./products.js?v=20261218a", smm: "./smm.js?v=20261215a", nokos: "./nokos.js?v=20261215f", rating: "./ratings.js?v=20261214a" };
 const tpl = new Map();          // nama file -> Promise<{title, data, html}>
 let spaFrom = null, spaReady = false, navSeq = 0;
 const scope = { timers: new Set(), listeners: [] };
@@ -878,9 +884,9 @@ function setupSpa() {
 
 /* ------------------------------------------------------------------ boot */
 const PAGES = {
-  landing: () => import("./products.js?v=20261215d").then((m) => m.initLanding()),
-  products: () => import("./products.js?v=20261215d").then((m) => m.initProducts()),
-  product: () => import("./products.js?v=20261215d").then((m) => m.initProductDetail()),
+  landing: () => import("./products.js?v=20261218a").then((m) => m.initLanding()),
+  products: () => import("./products.js?v=20261218a").then((m) => m.initProducts()),
+  product: () => import("./products.js?v=20261218a").then((m) => m.initProductDetail()),
   login: () => import("./pages.js").then((m) => m.initLogin()),
   dashboard: () => import("./pages.js").then((m) => m.initDashboard()),
   transactions: () => import("./pages.js").then((m) => m.initTransactions()),
