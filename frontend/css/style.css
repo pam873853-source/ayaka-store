@@ -998,3 +998,14 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 .smm-row .smm-row-main > .nk-logo { margin-top: .1rem; }
 .table td .nk-logo { width: 28px; height: 28px; border-radius: 8px; }
 .nk-svc .nk-n{font-size:.72rem;line-height:1.1;margin-top:-.15rem}
+
+/* ---------------------------------------------------------------- animasi teks (GSAP): Text Mask Reveal & Block Reveal */
+.tx-pending { visibility: hidden; }
+.tx-line { padding-bottom: .1em; margin-bottom: -.1em; } /* ruang untuk huruf g/y/p agar tidak terpotong mask */
+.tx-bw { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.tx-in { display: inline; }
+.tx-block { position: absolute; inset: -.06em -.12em; background: var(--text); border-radius: 3px; transform: scaleX(0); pointer-events: none; z-index: 1; }
+.eyebrow .tx-block { inset: -.15em -.3em; border-radius: 2px; }
+/* elemen yang dianimasikan GSAP tidak ikut digeser .reveal agar gerakan tidak dobel */
+.display.reveal[data-tx-kind], .lead.reveal[data-tx-kind] { transform: none; }
+@media (prefers-reduced-motion: reduce) { .tx-pending { visibility: visible; } }

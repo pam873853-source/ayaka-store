@@ -3,6 +3,7 @@
 import { activated, get, patch, post } from "./api.js";
 import { POLL_STATUS_MS } from "./config.js";
 import { currentSession, isAdmin, loadSession, logout, peekSession } from "./auth.js";
+import { initTextAnim } from "./text-anim.js";
 
 // Fungsi asli (sebelum dipantau router) untuk timer & listener tingkat aplikasi.
 const appInterval = window.setInterval.bind(window), appClearInterval = window.clearInterval.bind(window);
@@ -314,6 +315,7 @@ export function fillMarquee(el, arr) {
 export function observeReveal(root = document) {
   $$(".reveal:not([data-obs])", root).forEach((el) => { el.dataset.obs = "1"; if (io) io.observe(el); else el.classList.add("in"); });
   $$(".reveal-stagger", root).forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty("--i", i % 8)));
+  initTextAnim(root); // Text Mask Reveal & Block Reveal (GSAP)
 }
 
 /* ------------------------------------------------------------------ tombol lihat/sembunyikan password */
