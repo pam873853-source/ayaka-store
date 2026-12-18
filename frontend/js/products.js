@@ -90,6 +90,8 @@ export async function initProducts() {
   let cat = params.get("category") || "all";
   const grid = $("#product-grid"), tabs = $("#cat-tabs"), search = $("#product-search");
   let catalog = [];
+  // Animasi daftar saat ganti kategori: satu lapisan transform/opacity agar mulus, tanpa blok hitam.
+  const animateGrid = () => { grid.classList.remove("grid-enter"); void grid.offsetWidth; grid.classList.add("grid-enter"); };
   const titles = { all: ["Semua Produk", "Layanan digital AYAKA STORE dengan status real-time."],
     "app-premium": ["App Premium", "Akun & langganan aplikasi premium. Status dan stok diperbarui langsung dari database."],
     "game-topup": ["Game Top Up", "Top up game favorit. Layanan akan aktif setelah dibuka admin."],
@@ -129,10 +131,12 @@ export async function initProducts() {
   tabs.innerHTML = [["all", "Semua"], ["app-premium", "App Premium"], ["game-topup", "Game Top Up"], ["smm-panel", "SMM Panel"], ["nokos", "Nokos"]]
     .map(([k, l]) => `<button class="tab" role="tab" data-cat="${k}" aria-selected="${k === cat}">${l}</button>`).join("");
   tabs.addEventListener("click", (e) => {
-    const b = e.target.closest(".tab"); if (!b) return; cat = b.dataset.cat;
+    const b = e.target.closest(".tab"); if (!b) return;
+    const prev = cat; cat = b.dataset.cat;
     history.replaceState(null, "", cat === "all" ? "products.html" : `products.html?category=${cat}`);
     $$(".sb-link").forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `products.html?category=${cat}`));
     render();
+    if (cat !== prev) animateGrid();
   });
   search.addEventListener("input", render);
   $("#status-filter").addEventListener("change", render);

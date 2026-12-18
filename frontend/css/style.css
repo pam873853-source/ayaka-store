@@ -814,8 +814,10 @@ html.spa .reveal-stagger > * { transition-delay: calc(var(--i, 0) * 15ms); }
 }
 /* Menu bagian (Kategori, App Premium, FAQ, ...) di beranda: bagian tujuan ikut muncul dari bawah */
 .sec-enter { animation: pgEnter 560ms cubic-bezier(.16, 1, .3, 1) both; }
+/* Ganti kategori produk: daftar ikut muncul dari bawah, sama seperti transisi halaman dari menu Home. */
+#product-grid.grid-enter { animation: pgEnter 520ms cubic-bezier(.16, 1, .3, 1) both; will-change: transform, opacity; }
 html.spa-enter #main .reveal { opacity: 1; transform: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { .sec-enter { animation: none; } #main.pg-enter { animation: pgFade 120ms ease both; } @keyframes pgFade { from { opacity: .4; } to { opacity: 1; } } }
+@media (prefers-reduced-motion: reduce) { .sec-enter { animation: none; } #main.pg-enter { animation: pgFade 120ms ease both; } #product-grid.grid-enter { animation: none; } @keyframes pgFade { from { opacity: .4; } to { opacity: 1; } } }
 
 /* ------------------------------------------------------------------ Nokos */
 .nk-servers { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
@@ -1012,21 +1014,3 @@ input.mono::placeholder { text-transform: none; letter-spacing: normal; }
 /* elemen yang dianimasikan GSAP tidak ikut digeser .reveal agar gerakan tidak dobel */
 .display.reveal[data-tx-kind], .lead.reveal[data-tx-kind] { transform: none; }
 @media (prefers-reduced-motion: reduce) { .tx-pending { visibility: visible; } }
-
-/* ---------------------------------------------------------------- Block Reveal ringan: daftar produk (CSS, GPU) */
-.bx { position: relative; }
-.smm-main h4.bx, .nk-svc-head strong.bx { width: fit-content; max-width: 100%; }
-.bx:not(.bx-in):not(.bx-off) { color: transparent; }
-.bx::after { content: ""; position: absolute; inset: -.04em -.14em; border-radius: 3px; background: var(--text); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
-.bx-off::after { content: none; }
-.bx.bx-in { animation: bx-text .8s cubic-bezier(.77, 0, .18, 1) var(--bxd, 0ms) both; }
-.bx.bx-in::after { animation: bx-block .8s cubic-bezier(.77, 0, .18, 1) var(--bxd, 0ms) both; will-change: transform; }
-.bx.bx-skip, .bx.bx-skip::after { animation: none; }
-@keyframes bx-block {
-  0% { transform: scaleX(0); transform-origin: 0 50%; }
-  50% { transform: scaleX(1); transform-origin: 0 50%; }
-  50.01% { transform: scaleX(1); transform-origin: 100% 50%; }
-  100% { transform: scaleX(0); transform-origin: 100% 50%; }
-}
-@keyframes bx-text { 0%, 50% { color: transparent; } }
-@media (prefers-reduced-motion: reduce) { .bx, .bx::after { animation: none !important; color: inherit !important; } .bx::after { content: none; } }
